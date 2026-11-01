@@ -24,7 +24,10 @@ app = FastAPI(title="AI Tutor Service", docs_url=None, redoc_url=None)
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=2000)
+    # Tutor answers are often longer than the student's 2,000-character
+    # question limit. Keep enough history for follow-up questions without
+    # rejecting a valid assistant reply on the next turn.
+    content: str = Field(min_length=1, max_length=12000)
 
 
 class StudentProfile(BaseModel):

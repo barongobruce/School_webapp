@@ -263,7 +263,20 @@ const chatWithAiTutor = async (req, res, next) => {
         });
 
         if (!response.ok) {
-            console.error(`AI Tutor service returned HTTP ${response.status}`);
+            let serviceReason = 'no additional details';
+            try {
+                const serviceError = await response.json();
+                if (typeof serviceError.detail === 'string') {
+                    serviceReason = serviceError.detail;
+                } else if (Array.isArray(serviceError.detail)) {
+                    serviceReason = serviceError.detail
+                        .map((item) => `${(item.loc || []).join('.')}:${item.type || 'invalid'}`)
+                        .join(', ');
+                }
+            } catch {
+                // Do not log response bodies that may contain provider data.
+            }
+            console.error(`AI Tutor service returned HTTP ${response.status} for chat: ${serviceReason}`);
             return res.status(502).json({ message: 'AI Tutor is temporarily unavailable. Please try again.' });
         }
 
