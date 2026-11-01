@@ -234,7 +234,13 @@ const chatWithAiTutor = async (req, res, next) => {
             .lean();
         const messages = (conversation?.messages || [])
             .slice(-12)
-            .map(({ role, content }) => ({ role, content }));
+            .map(({ role, content }) => ({
+                role,
+                // Saved tutor replies can be longer than the AI service's
+                // request limit. Keep the latest part of each history item
+                // so a long earlier answer cannot make a follow-up fail.
+                content: String(content || '').slice(-1800),
+            }));
 
         const response = await fetch(`${ENV.AI_TUTOR_SERVICE_URL.replace(/\/$/, '')}/internal/chat`, {
             method: 'POST',
