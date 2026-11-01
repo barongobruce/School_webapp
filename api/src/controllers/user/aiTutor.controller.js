@@ -270,8 +270,10 @@ const chatWithAiTutor = async (req, res, next) => {
 
         if (!response.ok) {
             let serviceReason = 'no additional details';
+            let responseBody = '';
             try {
-                const serviceError = await response.json();
+                responseBody = await response.text();
+                const serviceError = JSON.parse(responseBody);
                 if (typeof serviceError.detail === 'string') {
                     serviceReason = serviceError.detail;
                 } else if (Array.isArray(serviceError.detail)) {
@@ -280,9 +282,21 @@ const chatWithAiTutor = async (req, res, next) => {
                         .join(', ');
                 }
             } catch {
-                // Do not log response bodies that may contain provider data.
+                // Render may return an HTML/plain-text proxy error instead of JSON.
             }
-            console.error(`AI Tutor service returned HTTP ${response.status} for chat: ${serviceReason}`);
+            if (serviceReason === 'no additional details' && responseBody) {
+                serviceReason = responseBody
+                    .replace(/\s+/g, ' ')
+                    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+                    .replace(/(api[_-]?key|token|secret)(\s*[:=]\s*)[^,\s"'<>]+/gi, '$1$2[redacted]')
+                    .slice(0, 300);
+            }
+            const contentType = response.headers.get('content-type') || 'unknown content type';
+            const server = response.headers.get('server') || 'unknown server';
+            console.error(
+                `AI Tutor service returned HTTP ${response.status} for chat ` +
+                `(content-type: ${contentType}, server: ${server}): ${serviceReason}`,
+            );
             return res.status(502).json({ message: 'AI Tutor is temporarily unavailable. Please try again.' });
         }
 
