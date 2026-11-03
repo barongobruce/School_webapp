@@ -109,12 +109,34 @@ const ReportBook = ({ sittingId, isTeacher }) => {
 
       {report ? (
         <article className='report-book-page mx-auto w-full max-w-[900px] bg-white p-4 text-slate-900 sm:p-7'>
-          <header className='flex items-center gap-4 border-b-2 border-blue-700 pb-4'>
-            <img className='size-16 shrink-0 object-contain sm:size-20' src={branding.logoUrl || logo} alt='Barongo Academy logo' />
-            <div className='min-w-0'>
-              <h2 className='text-xl font-bold tracking-tight text-[#0b1c43] sm:text-2xl'>{branding.schoolName}</h2>
-              <p className='text-sm italic text-slate-600'>{branding.motto}</p>
+          <header className='flex items-center justify-between gap-3 border-b-2 border-blue-700 pb-4'>
+            <div className='flex min-w-0 items-center gap-3 sm:gap-4'>
+              <img
+                src={branding.logoUrl || logo}
+                alt='Barongo Academy logo'
+                style={{ width: 80, height: 80, objectFit: 'contain', flexShrink: 0 }}
+              />
+              <div className='min-w-0'>
+                <h2 className='text-xl font-bold tracking-tight text-[#0b1c43] sm:text-2xl'>{branding.schoolName}</h2>
+                <p className='text-sm italic text-slate-600'>{branding.motto}</p>
+              </div>
             </div>
+            {report.photo ? (
+              <img
+                src={report.photo}
+                alt={`${report.name}'s profile`}
+                className='shrink-0 rounded-xl border border-slate-300'
+                style={{ width: 84, height: 84, objectFit: 'cover' }}
+              />
+            ) : (
+              <div
+                className='grid shrink-0 place-items-center rounded-xl border border-slate-300 bg-blue-100 text-lg font-bold text-[#0b1c43]'
+                style={{ width: 84, height: 84 }}
+                aria-label={`${report.name} profile photo unavailable`}
+              >
+                {report.name?.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?'}
+              </div>
+            )}
           </header>
 
           <div className='py-4 text-center'>
