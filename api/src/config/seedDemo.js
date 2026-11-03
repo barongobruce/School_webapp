@@ -1672,6 +1672,16 @@ async function enrichLegacyAccounts(ctx, hashedPassword) {
 async function seedBarongoDemoRoster(hashedPassword) {
     const { classes: classDefs, students: studentDefs, teachers: teacherDefs, courses: courseDefs } =
         BARONGO_DEMO_ROSTER;
+    // Mirror the designated class teachers in the demo database. Class teachers
+    // can record results for every active course in their assigned class.
+    const classTeacherEmails = {
+        G10A: 'lorna.wachira@barongo.demo',
+        G10B: 'elvira.bina@barongo.demo',
+        G11A: 'kevin.ledama@barongo.demo',
+        G11B: 'fridah.moraaa@barongo.demo',
+        G12A: 'ewen.kadosi@barongo.demo',
+        G12B: 'collins.manase@barongo.demo',
+    };
     const studentCountByClass = new Map(
         classDefs.map((classDef) => [
             classDef.classCode,
@@ -1680,6 +1690,11 @@ async function seedBarongoDemoRoster(hashedPassword) {
     );
     const teacherEmails = new Set(teacherDefs.map((teacher) => teacher.email));
     const courseCodes = new Set(courseDefs.map((course) => course.courseCode));
+    const invalidClassTeacher = Object.entries(classTeacherEmails).some(
+        ([classCode, email]) =>
+            !teacherEmails.has(email) ||
+            !teacherDefs.find((teacher) => teacher.email === email)?.classes.includes(classCode)
+    );
     const missingTeachers = courseDefs.flatMap((course) =>
         course.teacherEmails.filter((email) => !teacherEmails.has(email))
     );
@@ -1688,9 +1703,13 @@ async function seedBarongoDemoRoster(hashedPassword) {
         studentDefs.length !== 24 ||
         teacherDefs.length !== 36 ||
         courseDefs.length !== 33 ||
+        courseDefs.some((course) => course.status !== 'Active') ||
         [...studentCountByClass.values()].some((count) => count !== 4) ||
         courseCodes.size !== courseDefs.length ||
-        missingTeachers.length
+        Object.keys(classTeacherEmails).length !== classDefs.length ||
+        classDefs.some((classDef) => !classTeacherEmails[classDef.classCode]) ||
+        missingTeachers.length ||
+        invalidClassTeacher
     ) {
         throw new Error('Barongo demo seed data failed its roster consistency checks.');
     }
@@ -1820,7 +1839,7 @@ async function seedBarongoDemoRoster(hashedPassword) {
                     courseName: def.courseName,
                     courseDescription: def.description,
                     courseType: def.type,
-                    courseStatus: def.status,
+                    courseStatus: 'Active',
                     courseClass: def.classCode ? classes[def.classCode]._id : null,
                     courseTeachers,
                     courseStudents,
@@ -1837,11 +1856,18 @@ async function seedBarongoDemoRoster(hashedPassword) {
         const classTeachers = teacherDefs
             .filter((teacher) => teacher.classes.includes(def.classCode))
             .map((teacher) => teachers[teacher.email].teacher._id);
-        const classCourses = courseDefs
-            .filter((course) => course.status === 'Active')
-            .map((course) => courses[course.courseCode].course._id);
+        const classCourses = courseDefs.map((course) => courses[course.courseCode].course._id);
+        const classTeacherEmail = classTeacherEmails[def.classCode];
+        const classTeacher = classTeacherEmail
+            ? teachers[classTeacherEmail]?.teacher._id
+            : undefined;
         await ClassModel.findByIdAndUpdate(classes[def.classCode]._id, {
-            $set: { students: classStudents, teachers: classTeachers, courses: classCourses },
+            $set: {
+                students: classStudents,
+                teachers: classTeachers,
+                courses: classCourses,
+                ...(classTeacher ? { classTeacher } : {}),
+            },
         });
     }
 

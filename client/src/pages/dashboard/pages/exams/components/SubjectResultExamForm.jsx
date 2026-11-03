@@ -10,6 +10,7 @@ import useModal from '../../../../../hooks/useModal'
 export default function SubjectResultExamForm({ sitting, onSuccess }) {
   const [classes, setClasses] = useState([])
   const [courses, setCourses] = useState([])
+  const [coursesLoading, setCoursesLoading] = useState(false)
   const [classId, setClassId] = useState(String(sitting.class?._id || sitting.class || ''))
   const [courseId, setCourseId] = useState('')
   const [error, setError] = useState('')
@@ -17,7 +18,18 @@ export default function SubjectResultExamForm({ sitting, onSuccess }) {
   const { close } = useModal()
   const navigate = useNavigate()
   useEffect(() => { getTeacherClasses().then(d => setClasses(d.classes || [])).catch(e => setError(e.message)) }, [])
-  useEffect(() => { setCourseId(''); if (!classId) { setCourses([]); return } getTeacherCourses(classId).then(setCourses).catch(e => { setCourses([]); setError(e.message) }) }, [classId])
+  useEffect(() => {
+    let cancelled = false
+    setCourseId('')
+    if (!classId) { setCourses([]); setCoursesLoading(false); return }
+    setCourses([])
+    setCoursesLoading(true)
+    getTeacherCourses(classId)
+      .then(items => { if (!cancelled) setCourses(items) })
+      .catch(e => { if (!cancelled) { setCourses([]); setError(e.message) } })
+      .finally(() => { if (!cancelled) setCoursesLoading(false) })
+    return () => { cancelled = true }
+  }, [classId])
   const submit = async e => {
     e.preventDefault(); setError('')
     const course = courses.find(c => String(c._id || c.id) === courseId)
@@ -39,7 +51,12 @@ export default function SubjectResultExamForm({ sitting, onSuccess }) {
       <Select name='classId' value={classId} onChange={e => setClassId(e.target.value)} options={classOptions} placeholder='Select class' icon={GraduationCap} label='Class' required />
       <Select name='courseId' value={courseId} onChange={e => setCourseId(e.target.value)} options={courseOptions} placeholder={classId ? 'Select subject / course' : 'Select a class first'} icon={BookOpen} label='Subject / course' required disabled={!classId || !courseOptions.length} />
     </div>
-    <p className='text-xs text-gray-400'>Marks will be recorded out of 100. The subject teacher can select only their assigned subjects; the assigned class teacher can select any subject for this class.</p>
+    <p className='text-xs text-gray-400'>
+      {coursesLoading
+        ? 'Loading subjects for this class…'
+        : `${courses.length} active ${courses.length === 1 ? 'subject' : 'subjects'} available. Search or scroll inside the subject list to find one. `}
+      Marks are recorded out of 100. Subject teachers see their assigned subjects; the assigned class teacher can select any active subject.
+    </p>
     <div className='flex justify-end'><Button type='submit' disabled={busy || !classId || !courseId}>{busy ? 'Adding…' : <><Save className='size-4'/>Add subject</>}</Button></div>
   </form>
 }
