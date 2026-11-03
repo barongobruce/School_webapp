@@ -56,6 +56,8 @@ const isAssignedClass = (classItem, teacher) => {
         classId.toString()
     );
 
+    if (String(classItem.classTeacher?._id || classItem.classTeacher || '') === String(teacherId)) return true;
+
     return (
         teacherOwnsClass(classItem, teacherId) ||
         linkedClassIds.includes(classItem._id.toString())

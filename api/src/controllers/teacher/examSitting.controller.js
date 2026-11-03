@@ -5,7 +5,7 @@ const { isAssignedClass } = require('../../utils/examAccess.js');
 
 const classForTeacher = async (classId, teacher) => {
     if (!mongoose.Types.ObjectId.isValid(classId)) { const e = new Error('Invalid class ID'); e.statusCode = 400; throw e; }
-    const item = await ClassModel.findById(classId).select('className classCode teachers students academicYear').lean();
+    const item = await ClassModel.findById(classId).select('className classCode teachers classTeacher students academicYear').lean();
     if (!item) { const e = new Error('Class not found'); e.statusCode = 404; throw e; }
     if (!isAssignedClass(item, teacher)) { const e = new Error('Access denied. This class is not assigned to you.'); e.statusCode = 403; throw e; }
     return item;
@@ -18,7 +18,7 @@ const listExamSittings = async (req, res, next) => {
             const classItem = await classForTeacher(req.query.classId, req.teacher);
             classIds = [classItem._id];
         } else {
-            const assigned = await ClassModel.find({ teachers: req.teacher._id }).select('_id').lean();
+            const assigned = await ClassModel.find({ $or: [{ teachers: req.teacher._id }, { classTeacher: req.teacher._id }] }).select('_id').lean();
             classIds = [...new Set([...(req.teacher.classes || []).map(String), ...assigned.map((item) => String(item._id))])];
         }
         const sittings = (await ExamSitting.find({ class: { $in: classIds }, deletedAt: null }).populate('class', 'className classCode').sort({ createdAt: -1 }).lean()).map((sitting) => ({ ...sitting, canDelete: String(sitting.createdBy) === String(req.teacher._id) }));
@@ -31,6 +31,9 @@ const createExamSitting = async (req, res, next) => {
         const { title, class: classId, academicYear, term } = req.body || {};
         if (!String(title || '').trim()) return res.status(400).json({ message: 'Exam sitting name is required.' });
         const classItem = await classForTeacher(classId, req.teacher);
+        if (String(classItem.classTeacher || '') !== String(req.teacher._id)) {
+            return res.status(403).json({ message: 'Only the assigned class teacher can create the class report book group. You can add results to the group once it is created.' });
+        }
         const sitting = await ExamSitting.create({
             title: String(title).trim().slice(0, 100), class: classItem._id,
             academicYear: String(academicYear || classItem.academicYear || '').trim().slice(0, 30),

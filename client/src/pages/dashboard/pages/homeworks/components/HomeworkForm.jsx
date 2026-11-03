@@ -172,10 +172,9 @@ const HomeworkForm = ({
     const loadClasses = async () => {
       setLoadingClasses(true)
       try {
-        const [data, courses] = await Promise.all([getTeacherClasses(), getTeacherCourses()])
+        const data = await getTeacherClasses()
         if (cancelled) return
         setClasses(data.classes || [])
-        setAllCourses(courses)
       } catch (err) {
         if (!cancelled) {
           setError(err.message || 'Failed to load your classes.')
@@ -191,6 +190,13 @@ const HomeworkForm = ({
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!form.classId) { setAllCourses([]); return undefined }
+    getTeacherCourses(form.classId).then((courses) => { if (!cancelled) setAllCourses(courses) }).catch((err) => { if (!cancelled) setError(err.message || 'Could not load subjects for this class.') })
+    return () => { cancelled = true }
+  }, [form.classId])
 
   const classOptions = useMemo(
     () =>

@@ -97,14 +97,17 @@ const getTeacherClasses = async (req, res, next) => {
         const linkedClassIds = req.teacher.classes || [];
 
         const classes = await ClassModel.find({
-            $or: [{ teachers: teacherId }, { _id: { $in: linkedClassIds } }],
+            $or: [{ teachers: teacherId }, { classTeacher: teacherId }, { _id: { $in: linkedClassIds } }],
         })
             .select(CLASS_SELECT)
             .populate(classPopulate)
             .sort({ createdAt: -1 })
             .lean();
 
-        const visibleClasses = classes.map(filterVisibleStudents);
+        const visibleClasses = classes.map((classItem) => ({
+            ...filterVisibleStudents(classItem),
+            isClassTeacher: String(classItem.classTeacher || '') === String(teacherId),
+        }));
 
         res.json({
             count: visibleClasses.length,
@@ -117,7 +120,21 @@ const getTeacherClasses = async (req, res, next) => {
 
 const getTeacherCourses = async (req, res, next) => {
     try {
-        const courses = await CourseModel.find({ courseStatus: 'Active' })
+        const { classId } = req.query;
+        let filter = { courseStatus: 'Active' };
+        if (classId) {
+            const classItem = await ClassModel.findById(classId).select('className classCode classTeacher teachers courses').lean();
+            if (!classItem) return res.status(404).json({ message: 'Class not found.' });
+            const { isAssignedClass } = require('../../utils/lessonAccess.js');
+            if (!isAssignedClass(classItem, req.teacher)) return res.status(403).json({ message: 'This class is not assigned to you.' });
+            const isClassTeacher = String(classItem.classTeacher || '') === String(req.teacher._id);
+            filter._id = isClassTeacher
+                ? { $in: classItem.courses || [] }
+                : { $in: await CourseModel.find({ courseStatus: 'Active', courseTeachers: req.teacher._id, $or: [{ _id: { $in: classItem.courses || [] } }, { courseClass: classItem._id }] }).distinct('_id') };
+        } else {
+            filter.courseTeachers = req.teacher._id;
+        }
+        const courses = await CourseModel.find(filter)
             .select('courseName courseCode courseStatus courseClass courseTeachers')
             .sort({ courseName: 1 }).lean();
         res.json({ count: courses.length, courses });

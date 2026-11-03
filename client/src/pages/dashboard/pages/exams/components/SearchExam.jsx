@@ -10,7 +10,8 @@ import Button from '../../../../../components/Button'
 import MakeExam from './MakeExam'
 import ExamSittingForm from './ExamSittingForm'
 import ExamSittingsList from './ExamSittingsList'
-import { emptyExamForm } from './ExamForm'
+import SubjectResultExamForm from './SubjectResultExamForm'
+import { getTeacherClasses } from '../../../../../lib/teacher.requests'
 
 const dropdownRadius = { borderRadius: '1.1rem 0.35rem 1.1rem 0.35rem' }
 const menuRadius = { borderRadius: '1.2rem 0.4rem 1.2rem 0.4rem' }
@@ -156,8 +157,14 @@ const SearchExam = ({
 }) => {
   const { open } = useModal()
   const [query, setQuery] = useState('')
+  const [canCreateGroup, setCanCreateGroup] = useState(false)
   const userRole = useSelector((state) => state.user.user?.role)
   const isTeacher = userRole === USER_ROLES.TEACHER
+
+  useEffect(() => {
+    if (!isTeacher) return
+    getTeacherClasses().then((data) => setCanCreateGroup((data.classes || []).some((item) => item.isClassTeacher))).catch(() => setCanCreateGroup(false))
+  }, [isTeacher])
 
   const handleCreateExam = () => {
     open({
@@ -169,16 +176,16 @@ const SearchExam = ({
   }
 
   const handleAddSubjectExam = (sitting) => open({
-    title: `Add subject exam · ${sitting.title}`,
-    description: 'Create one subject exam and attach it to this report book group.',
-    size: 'xl',
-    content: <MakeExam initialValues={{ ...emptyExamForm, classId: String(sitting.class?._id || sitting.class), examSittingId: String(sitting._id || sitting.id) }} onSuccess={onExamCreated} />,
+    title: `Record results · ${sitting.title}`,
+    description: 'Choose the class and subject, then enter student marks.',
+    size: 'md',
+    content: <SubjectResultExamForm sitting={sitting} onSuccess={onExamCreated} />,
   })
 
 
   const handleCreateSitting = () => open({
-    title: 'Create exam sitting',
-    description: 'Group subject exams into a report book for a class.',
+    title: 'Start recording exam results',
+    description: 'Create a class results group, then add subjects and enter student marks.',
     size: 'md',
     content: <ExamSittingForm onSuccess={onExamCreated} />,
   })
@@ -243,10 +250,10 @@ const SearchExam = ({
             <Plus className='size-3.5' strokeWidth={2} aria-hidden='true' />
             Schedule exam
           </Button>
-          <Button type='button' variant='secondary' size='sm' onClick={handleCreateSitting} className='shrink-0'>
+          {canCreateGroup ? <Button type='button' variant='secondary' size='sm' onClick={handleCreateSitting} className='shrink-0'>
             <Plus className='size-3.5' strokeWidth={2} aria-hidden='true' />
-            Create report book group
-          </Button>
+            Record Exam Results
+          </Button> : null}
           </div>
         ) : null}
       </div>

@@ -40,7 +40,7 @@ const getAssignedClassOrThrow = async (classId, teacher) => {
 
     const classItem = await ClassModel.findById(classId)
         .select(
-            'className classCode grade academicYear isActive teachers courses students exams'
+            'className classCode grade academicYear isActive teachers classTeacher courses students exams'
         )
         .lean();
 
@@ -436,7 +436,14 @@ const saveExamResults = async (req, res, next) => {
         if (!exam) {
             return res.status(404).json({ message: 'Exam not found' });
         }
-        await getAssignedClassOrThrow(exam.class, req.teacher);
+        const classItem = await getAssignedClassOrThrow(exam.class, req.teacher);
+        const isClassTeacher = String(classItem.classTeacher || '') === String(req.teacher._id);
+        if (!isClassTeacher) {
+            const course = exam.course
+                ? await CourseModel.findOne({ _id: exam.course, courseTeachers: req.teacher._id }).select('_id').lean()
+                : await CourseModel.findOne({ courseName: exam.subject, courseTeachers: req.teacher._id }).select('_id').lean();
+            if (!course) return res.status(403).json({ message: 'Only the assigned class teacher or the teacher assigned to this subject can record these results.' });
+        }
 
         const classId = exam.class;
         const students = await loadClassStudents(classId, exam.course);

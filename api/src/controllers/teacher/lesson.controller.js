@@ -63,7 +63,7 @@ const getAssignedClassOrThrow = async (classId, teacher, courseId = null) => {
     assertValidObjectId(classId, 'class ID');
 
     const classItem = await ClassModel.findById(classId)
-        .select('className classCode grade academicYear isActive teachers courses')
+        .select('className classCode grade academicYear isActive teachers classTeacher courses')
         .lean();
 
     if (!classItem) {
