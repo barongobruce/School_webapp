@@ -406,6 +406,7 @@ const studentToForm = (student = {}) => {
   return {
     firstName: student.firstName ?? user.firstName ?? '',
     lastName: student.lastName ?? user.lastName ?? '',
+    admissionNumber: student.admissionNumber ?? '',
     gender: student.gender ?? user.gender ?? '',
     dateOfBirth: toDateInput(student.dateOfBirth || user.dateOfBirth),
     class: getRefId(student.class),
@@ -742,6 +743,7 @@ const EditStudent = ({ student, onSuccess }) => {
     const formData = new FormData()
     formData.append('firstName', form.firstName.trim())
     formData.append('lastName', form.lastName.trim())
+    formData.append('admissionNumber', form.admissionNumber.trim())
     formData.append('email', form.email.trim())
     formData.append('dateOfBirth', form.dateOfBirth)
     formData.append('gender', form.gender)
@@ -973,6 +975,17 @@ const EditStudent = ({ student, onSuccess }) => {
                     />
                   </Field>
                 </div>
+                <Field label='Admission number' id='edit-admissionNumber'>
+                  <IconInput
+                    id='edit-admissionNumber'
+                    name='admissionNumber'
+                    icon={IdCard}
+                    value={form.admissionNumber}
+                    onChange={handleChange}
+                    placeholder='e.g. 10282'
+                    maxLength={40}
+                  />
+                </Field>
                 <div>
                   <p className={`${labelClass} mb-2`}>ID document</p>
                   {form.idType ? (

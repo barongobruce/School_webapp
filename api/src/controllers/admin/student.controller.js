@@ -215,6 +215,7 @@ const addStudent = async (req, res, next) => {
             dateOfBirth,
             gender,
             emergencyContact,
+            admissionNumber,
             isActive,
             idType,
         } = req.body;
@@ -483,6 +484,7 @@ const addStudent = async (req, res, next) => {
             idType: studentIdType,
             identification: studentIdDocs.identification,
             class: classId || undefined,
+            admissionNumber: String(admissionNumber || '').trim().slice(0, 40),
             guardian: guardianDoc._id,
             emergencyContact: emergencyContact.trim(),
         });
@@ -723,6 +725,7 @@ const updateStudent = async (req, res, next) => {
             dateOfBirth,
             gender,
             emergencyContact,
+            admissionNumber,
             isActive,
             idType,
         } = req.body;
@@ -861,6 +864,7 @@ const updateStudent = async (req, res, next) => {
         }
 
         student.emergencyContact = emergencyContact.trim();
+        if (admissionNumber !== undefined) student.admissionNumber = String(admissionNumber || '').trim().slice(0, 40);
         student.idType = studentIdType;
         student.class = nextClassId || undefined;
 

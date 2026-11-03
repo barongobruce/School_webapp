@@ -75,6 +75,7 @@ const lessonSchema = new Schema(
             type: Boolean,
             default: true,
         },
+        deletedAt: { type: Date, default: null, expires: 60 * 60 * 24 * 90 },
     },
     { timestamps: true }
 );

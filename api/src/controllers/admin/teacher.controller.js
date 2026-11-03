@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 
 const TeacherModel = require('../../models/teacher.model.js');
 const ClassModel = require('../../models/class.model.js');
+const CourseModel = require('../../models/course.model.js');
 const { UserModel } = require('../../models/user.model.js');
 const ENV = require('../../config/env.js');
 const { uploadFiles, deleteFromCloudinaryMany } = require('../../middleware/multer.middleware.js');
@@ -303,10 +304,16 @@ const getTeachers = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .lean();
 
-        res.json({
-            count: teachers.length,
-            teachers,
-        });
+        const assignedCourses = await CourseModel.find({ courseTeachers: { $in: teachers.map((teacher) => teacher._id) } }).select('courseName courseTeachers').lean();
+        const subjectsByTeacher = new Map(teachers.map((teacher) => [String(teacher._id), []]));
+        for (const course of assignedCourses) {
+            for (const teacherId of course.courseTeachers || []) {
+                const subjects = subjectsByTeacher.get(String(teacherId));
+                if (subjects && !subjects.includes(course.courseName)) subjects.push(course.courseName);
+            }
+        }
+        const teachersWithSubjects = teachers.map((teacher) => ({ ...teacher, subjects: subjectsByTeacher.get(String(teacher._id)) || [] }));
+        res.json({ count: teachersWithSubjects.length, teachers: teachersWithSubjects });
     } catch (error) {
         next(error);
     }
@@ -326,7 +333,8 @@ const getTeacherById = async (req, res, next) => {
             return res.status(404).json({ message: 'Teacher not found' });
         }
 
-        res.json({ teacher });
+        const assignedCourses = await CourseModel.find({ courseTeachers: teacher._id }).select('courseName').lean();
+        res.json({ teacher: { ...teacher, subjects: assignedCourses.map((course) => course.courseName) } });
     } catch (error) {
         next(error);
     }

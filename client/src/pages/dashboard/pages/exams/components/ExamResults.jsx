@@ -130,6 +130,13 @@ const ExamResults = ({
                           ? `Grade ${row.grade}`
                           : 'Score recorded'}
                   </p>
+                  {row.updatedAt ? <p className='mt-1 text-[10px] text-gray-400 dark:text-gray-500'>Recorded by {row.updatedBy || 'a teacher'} · {new Date(row.updatedAt).toLocaleString()}</p> : null}
+                  {row.history?.length ? <details className='mt-1 text-[10px] text-gray-500 dark:text-gray-400'>
+                    <summary className='cursor-pointer'>View mark change history ({row.history.length})</summary>
+                    <ul className='mt-1 space-y-1'>
+                      {row.history.map((change, index) => <li key={`${change.changedAt}-${index}`}>{change.teacher || 'Teacher'} · {change.changedAt ? new Date(change.changedAt).toLocaleString() : ''}: {change.previousAbsent ? 'Absent' : change.previousMarks ?? '—'} → {change.isAbsent ? 'Absent' : change.marksObtained ?? '—'}</li>)}
+                    </ul>
+                  </details> : null}
                 </div>
 
                 <div className='shrink-0 text-right'>

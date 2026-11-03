@@ -1,6 +1,7 @@
 const ExamModel = require('../../models/exam.model.js');
 const ClassModel = require('../../models/class.model.js');
 const CourseModel = require('../../models/course.model.js');
+const ExamSittingModel = require('../../models/examSitting.model.js');
 const {
     EXAM_TYPES,
     EXAM_STATUSES,
@@ -112,6 +113,7 @@ const parseExamInput = async (body, teacher) => {
         passingMarks,
         instructions,
         status,
+        examSitting: examSittingId,
     } = body || {};
 
     if (!title || !String(title).trim()) {
@@ -225,10 +227,22 @@ const parseExamInput = async (body, teacher) => {
         throw error;
     }
 
+    if (examSittingId) {
+        assertValidObjectId(examSittingId, 'exam sitting ID');
+        const sitting = await ExamSittingModel.findOne({ _id: examSittingId, class: classItem._id }).lean();
+        if (!sitting) {
+            const error = new Error('Select an exam sitting for this class.');
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
     return {
         title: toBoundedText(title, TITLE_MAX),
         description: toBoundedText(description, DESCRIPTION_MAX),
         subject: subjectName,
+        course: course?._id || null,
+        examSitting: examSittingId || null,
         examType: type,
         class: classId,
         classItem,
@@ -253,6 +267,8 @@ const createExam = async (req, res, next) => {
             title: payload.title,
             description: payload.description,
             subject: payload.subject,
+            course: payload.course,
+            examSitting: payload.examSitting,
             examType: payload.examType,
             class: payload.class,
             teacher: req.teacher._id,
@@ -294,15 +310,12 @@ const updateExam = async (req, res, next) => {
         const { id } = req.params;
         assertValidObjectId(id, 'exam ID');
 
-        const existing = await ExamModel.findOne({
-            _id: id,
-            teacher: req.teacher._id,
-            isActive: true,
-        });
+        const existing = await ExamModel.findOne({ _id: id, isActive: true });
 
         if (!existing) {
             return res.status(404).json({ message: 'Exam not found' });
         }
+        await getAssignedClassOrThrow(existing.class, req.teacher);
 
         const previousClassId = String(existing.class);
         const payload = await parseExamInput(req.body, req.teacher);
@@ -310,6 +323,8 @@ const updateExam = async (req, res, next) => {
         existing.title = payload.title;
         existing.description = payload.description;
         existing.subject = payload.subject;
+        existing.course = payload.course;
+        existing.examSitting = payload.examSitting;
         existing.examType = payload.examType;
         existing.class = payload.class;
         existing.students = payload.students;
@@ -354,16 +369,15 @@ const updateExam = async (req, res, next) => {
 
 const getTeacherExams = async (req, res, next) => {
     try {
-        const exams = await ExamModel.find({
-            teacher: req.teacher._id,
-            isActive: true,
-        })
+        const exams = await ExamModel.find({ isActive: true, deletedAt: null })
             .populate(examPopulate)
             .sort({ examDate: 1, startTime: 1 })
             .lean();
 
-        const serialized = exams.map((exam) => {
+        const assignedExams = exams.filter((exam) => isAssignedClass(exam.class, req.teacher));
+        const serialized = assignedExams.map((exam) => {
             const item = serializeExam(exam);
+            item.canDelete = String(exam.teacher?._id || exam.teacher) === String(req.teacher._id);
             delete item.results;
             return item;
         });
@@ -382,20 +396,17 @@ const getTeacherExamById = async (req, res, next) => {
         const { id } = req.params;
         assertValidObjectId(id, 'exam ID');
 
-        const exam = await ExamModel.findOne({
-            _id: id,
-            teacher: req.teacher._id,
-            isActive: true,
-        })
+        const exam = await ExamModel.findOne({ _id: id, isActive: true })
             .populate(examPopulate)
             .lean();
 
         if (!exam) {
             return res.status(404).json({ message: 'Exam not found' });
         }
+        await getAssignedClassOrThrow(exam.class?._id || exam.class, req.teacher);
 
         const classId = exam.class?._id || exam.class;
-        const students = await loadClassStudents(classId);
+        const students = await loadClassStudents(classId, exam.course?._id || exam.course);
         const results = buildResultsRoster(exam, students);
 
         const serialized = serializeExam(exam);
@@ -420,18 +431,15 @@ const saveExamResults = async (req, res, next) => {
         const { id } = req.params;
         assertValidObjectId(id, 'exam ID');
 
-        const exam = await ExamModel.findOne({
-            _id: id,
-            teacher: req.teacher._id,
-            isActive: true,
-        });
+        const exam = await ExamModel.findOne({ _id: id, isActive: true });
 
         if (!exam) {
             return res.status(404).json({ message: 'Exam not found' });
         }
+        await getAssignedClassOrThrow(exam.class, req.teacher);
 
         const classId = exam.class;
-        const students = await loadClassStudents(classId);
+        const students = await loadClassStudents(classId, exam.course);
         const allowedIds = new Set(students.map((student) => String(student._id)));
 
         const incoming = Array.isArray(req.body?.results) ? req.body.results : null;
@@ -482,6 +490,19 @@ const saveExamResults = async (req, res, next) => {
                 String(item.grade || '').trim() ||
                 (percentage != null ? gradeFromPercent(percentage) : '');
 
+            const previous = exam.results.find((row) => String(row.student) === studentId);
+            const changed = !previous || Number(previous.marksObtained) !== (isAbsent ? 0 : marksObtained) || Boolean(previous.isAbsent) !== isAbsent || String(previous.remarks || '') !== String(item.remarks || '').trim().slice(0, 500);
+            const history = previous?.history ? [...previous.history] : [];
+            if (changed) history.push({
+                teacher: req.teacher._id,
+                changedAt: new Date(),
+                previousMarks: previous ? Number(previous.marksObtained) : null,
+                marksObtained: isAbsent ? null : marksObtained,
+                previousAbsent: Boolean(previous?.isAbsent),
+                isAbsent,
+                remarks: String(item.remarks || '').trim().slice(0, 500),
+            });
+
             nextResults.push({
                 student: studentId,
                 marksObtained: isAbsent ? 0 : marksObtained,
@@ -490,6 +511,9 @@ const saveExamResults = async (req, res, next) => {
                     .trim()
                     .slice(0, 500),
                 isAbsent,
+                updatedBy: changed ? req.teacher._id : previous?.updatedBy,
+                updatedAt: changed ? new Date() : previous?.updatedAt,
+                history,
             });
         }
 
@@ -506,7 +530,7 @@ const saveExamResults = async (req, res, next) => {
             .populate(examPopulate)
             .lean();
 
-        const rosterStudents = await loadClassStudents(classId);
+        const rosterStudents = await loadClassStudents(classId, exam.course);
         const results = buildResultsRoster(populated, rosterStudents);
         const serialized = serializeExam(populated);
         delete serialized.results;

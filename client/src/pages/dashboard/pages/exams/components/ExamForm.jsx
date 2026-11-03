@@ -14,8 +14,9 @@ import useModal from '../../../../../hooks/useModal'
 import {
   EXAM_STATUS_OPTIONS,
   EXAM_TYPE_OPTIONS,
+  getTeacherExamSittings,
 } from '../../../../../lib/exam.requests'
-import { getTeacherClasses } from '../../../../../lib/teacher.requests'
+import { getTeacherClasses, getTeacherCourses } from '../../../../../lib/teacher.requests'
 import Button from '../../../../../components/Button'
 import DatePicker from '../../../components/DatePicker'
 import IconInput from '../../../components/IconInput'
@@ -51,6 +52,7 @@ export const emptyExamForm = {
   status: 'scheduled',
   description: '',
   instructions: '',
+  examSittingId: '',
 }
 
 export const examToFormValues = (exam) => {
@@ -78,6 +80,7 @@ export const examToFormValues = (exam) => {
     status: exam.status || 'scheduled',
     description: exam.description || '',
     instructions: exam.instructions || '',
+    examSittingId: String(exam.examSitting?._id || exam.examSitting || ''),
     _subject: exam.subject || '',
   }
 }
@@ -103,6 +106,7 @@ export const buildExamPayload = (form, courseOptions = []) => {
     status: form.status,
     description: form.description.trim().slice(0, DESCRIPTION_MAX),
     instructions: form.instructions.trim().slice(0, INSTRUCTIONS_MAX),
+    examSitting: form.examSittingId || undefined,
   }
 }
 
@@ -164,6 +168,8 @@ const ExamForm = ({
   const { close } = useModal()
   const [form, setForm] = useState(initialValues)
   const [classes, setClasses] = useState([])
+  const [allCourses, setAllCourses] = useState([])
+  const [sittings, setSittings] = useState([])
   const [loadingClasses, setLoadingClasses] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -178,9 +184,10 @@ const ExamForm = ({
     const loadClasses = async () => {
       setLoadingClasses(true)
       try {
-        const data = await getTeacherClasses()
+        const [data, courses] = await Promise.all([getTeacherClasses(), getTeacherCourses()])
         if (cancelled) return
         setClasses(data.classes || [])
+        setAllCourses(courses)
       } catch (err) {
         if (!cancelled) {
           setError(err.message || 'Failed to load your classes.')
@@ -207,22 +214,18 @@ const ExamForm = ({
     [classes],
   )
 
-  const courseOptions = useMemo(() => {
-    const selectedClass = classes.find(
-      (classItem) => String(classItem._id || classItem.id) === form.classId,
-    )
-    const courses = (selectedClass?.courses || []).filter(
-      (course) =>
-        course &&
-        (course.courseStatus == null || course.courseStatus === 'Active'),
-    )
-
-    return courses.map((course) => ({
+  const courseOptions = useMemo(() => allCourses.map((course) => ({
       value: String(course._id || course.id),
       label: course.courseName || 'Untitled course',
       description: course.courseCode || undefined,
-    }))
-  }, [classes, form.classId])
+    })), [allCourses])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!form.classId) { setSittings([]); return undefined }
+    getTeacherExamSittings(form.classId).then((items) => { if (!cancelled) setSittings(items) }).catch(() => { if (!cancelled) setSittings([]) })
+    return () => { cancelled = true }
+  }, [form.classId])
 
   // When editing, try to match existing subject to a course once classes load
   useEffect(() => {
@@ -388,6 +391,10 @@ const ExamForm = ({
           />
         </Field>
       </div>
+
+      {sittings.length ? <Field label='Report book group (optional)' id='exam-sitting'>
+        <Select id='exam-sitting' name='examSittingId' value={form.examSittingId} onChange={handleChange} options={[{ value: '', label: 'Standalone exam / test' }, ...sittings.map((item) => ({ value: String(item._id), label: `${item.title}${item.term ? ` · ${item.term}` : ''}` }))]} placeholder='Keep separate or choose a group' icon={FileText} label='Report book group' disabled={isSubmitting} />
+      </Field> : null}
 
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
         <Field label='Exam type' id='exam-type'>

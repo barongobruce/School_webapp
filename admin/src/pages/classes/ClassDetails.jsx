@@ -36,10 +36,16 @@ const getStatus = (classItem) =>
       : 'Inactive'
     : classItem.status || 'Active'
 
-const getTeacherName = (teacher) =>
-  [teacher.firstName, teacher.lastName].filter(Boolean).join(' ') ||
-  teacher.email ||
-  '—'
+const getRelatedUser = (profile) => profile?.user || profile || {}
+
+const getTeacherName = (teacher) => {
+  const user = getRelatedUser(teacher)
+  return (
+    [user.firstName, user.lastName].filter(Boolean).join(' ') ||
+    user.email ||
+    '—'
+  )
+}
 
 const getCourseName = (course) =>
   typeof course === 'string' ? course : course?.courseName || '—'
@@ -412,12 +418,12 @@ const ClassDetails = () => {
             </p>
           ) : (
             <ul className='flex flex-col gap-2'>
-              {teachers.map((teacher) => (
-                <li key={teacher._id}>
+              {teachers.map((teacher, index) => (
+                <li key={teacher._id || `teacher-${index}`}>
                   <PersonLink
                     to={`/teachers/${teacher._id}`}
                     name={getTeacherName(teacher)}
-                    subtitle={teacher.email}
+                    subtitle={getRelatedUser(teacher).email}
                   />
                 </li>
               ))}
@@ -432,15 +438,21 @@ const ClassDetails = () => {
             </p>
           ) : (
             <ul className='flex flex-col gap-2'>
-              {students.map((student) => (
-                <li key={student._id}>
-                  <PersonLink
-                    to={`/students/${student._id}`}
-                    name={`${student.firstName} ${student.lastName}`}
-                    subtitle={student.email}
-                  />
-                </li>
-              ))}
+              {students.map((student, index) => {
+                const user = getRelatedUser(student)
+                const fullName = [user.firstName, user.lastName]
+                  .filter(Boolean)
+                  .join(' ')
+                return (
+                  <li key={student._id || `student-${index}`}>
+                    <PersonLink
+                      to={`/students/${student._id}`}
+                      name={fullName || user.email || 'Student name unavailable'}
+                      subtitle={user.email}
+                    />
+                  </li>
+                )
+              })}
             </ul>
           )}
         </SectionCard>

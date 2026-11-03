@@ -1,11 +1,10 @@
 /**
- * Demo seed for presentation — realistic school data with known logins.
+ * Demo seed for Barongo Academy's current roster and course assignments.
  *
  * Run:  npm run seed
- * Reset: npm run seed -- --force
+ * Replace the older sample setup: npm run seed -- --force
  *
- * Shared password for @achiever.demo users: Demo@1234
- * VIP accounts (egatorever / afluant) keep their existing passwords when present.
+ * Newly created roster accounts use Demo@1234. Existing account passwords are kept.
  */
 
 const bcrypt = require('bcryptjs');
@@ -22,6 +21,7 @@ const AttendanceModel = require('../models/attendance.model.js');
 const PaymentModel = require('../models/payment.model.js');
 const AnnouncementModel = require('../models/announcement.model.js');
 const ComplaintModel = require('../models/complaint.model.js');
+const BARONGO_DEMO_ROSTER = require('./barongoDemoRoster.js');
 
 const DEMO_PASSWORD = 'Demo@1234';
 const DEMO_EMAIL_DOMAIN = 'achiever.demo';
@@ -30,6 +30,7 @@ const SEED_MARKER_EMAIL = `sarah.mensah@${DEMO_EMAIL_DOMAIN}`;
 const SEED_TAG = '[demo-seed]';
 
 const CLASS_CODES = ['G7A', 'G8B', 'G9A', 'G10B'];
+const BARONGO_DEMO_CLASS_CODES = ['G10A', 'G10B', 'G11A', 'G11B', 'G12A', 'G12B'];
 
 const VIP = {
     studentEmail: 'egatorever@gmail.com',
@@ -103,7 +104,9 @@ async function clearDemoData() {
     const teachers = await TeacherModel.find({ user: { $in: userIds } }).select('_id');
     const guardians = await GuardianModel.find({ user: { $in: userIds } }).select('_id');
     const students = await StudentModel.find({ user: { $in: userIds } }).select('_id');
-    const classes = await ClassModel.find({ classCode: { $in: CLASS_CODES } }).select('_id');
+    const classes = await ClassModel.find({
+        classCode: { $in: [...CLASS_CODES, ...BARONGO_DEMO_CLASS_CODES] },
+    }).select('_id');
 
     const teacherIds = teachers.map((t) => t._id);
     const guardianIds = guardians.map((g) => g._id);
@@ -1666,6 +1669,207 @@ async function enrichLegacyAccounts(ctx, hashedPassword) {
     void hashedPassword;
 }
 
+async function seedBarongoDemoRoster(hashedPassword) {
+    const { classes: classDefs, students: studentDefs, teachers: teacherDefs, courses: courseDefs } =
+        BARONGO_DEMO_ROSTER;
+    const studentCountByClass = new Map(
+        classDefs.map((classDef) => [
+            classDef.classCode,
+            studentDefs.filter((student) => student.classCode === classDef.classCode).length,
+        ])
+    );
+    const teacherEmails = new Set(teacherDefs.map((teacher) => teacher.email));
+    const courseCodes = new Set(courseDefs.map((course) => course.courseCode));
+    const missingTeachers = courseDefs.flatMap((course) =>
+        course.teacherEmails.filter((email) => !teacherEmails.has(email))
+    );
+    if (
+        classDefs.length !== 6 ||
+        studentDefs.length !== 24 ||
+        teacherDefs.length !== 36 ||
+        courseDefs.length !== 33 ||
+        [...studentCountByClass.values()].some((count) => count !== 4) ||
+        courseCodes.size !== courseDefs.length ||
+        missingTeachers.length
+    ) {
+        throw new Error('Barongo demo seed data failed its roster consistency checks.');
+    }
+
+    const classes = {};
+    for (const def of classDefs) {
+        classes[def.classCode] = await ClassModel.findOneAndUpdate(
+            { classCode: def.classCode },
+            {
+                $set: {
+                    className: def.className,
+                    grade: def.grade,
+                    academicYear: def.academicYear,
+                    description: def.description,
+                    isActive: true,
+                },
+                $setOnInsert: { classCode: def.classCode },
+            },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+    }
+
+    const profileData = (def, role) => ({
+        firstName: def.firstName,
+        lastName: def.lastName,
+        email: def.email,
+        role,
+        ...(def.gender ? { gender: def.gender } : {}),
+        ...(def.photo ? { photo: def.photo } : {}),
+        ...(def.dob ? { dateOfBirth: new Date(def.dob) } : {}),
+        contactInfo: contact(def.phone || ''),
+        address: {
+            street: def.street || 'School Road',
+            city: 'Nairobi',
+            state: 'Nairobi County',
+            zip: '00100',
+            country: 'Kenya',
+        },
+    });
+
+    const teachers = {};
+    for (const def of teacherDefs) {
+        const user = await upsertUser(def.email, profileData(def, 'teacher'), hashedPassword);
+        const qualifications = (def.qualifications.length
+            ? def.qualifications
+            : ['Teaching qualification'])
+            .slice(0, 2)
+            .map((title) => ({ title, document: PLACEHOLDER_DOC }));
+        const teacher = await TeacherModel.findOneAndUpdate(
+            { user: user._id },
+            {
+                $set: {
+                    classes: def.classes.map((code) => classes[code]._id),
+                    students: [],
+                    qualifications,
+                    identification: {
+                        type: def.idType || 'National ID',
+                        front: PLACEHOLDER_DOC,
+                        back: '',
+                    },
+                },
+            },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        teachers[def.email] = { user, teacher, def };
+    }
+
+    const guardians = {};
+    for (const def of studentDefs) {
+        if (guardians[def.guardianEmail]) continue;
+        const guardianDef = {
+            firstName: def.guardianFirstName,
+            lastName: def.guardianLastName,
+            email: def.guardianEmail,
+            phone: def.guardianPhone,
+        };
+        const user = await upsertUser(
+            guardianDef.email,
+            profileData(guardianDef, 'guardian'),
+            hashedPassword
+        );
+        const guardian = await GuardianModel.findOneAndUpdate(
+            { user: user._id },
+            { $setOnInsert: { students: [], idType: 'National ID' } },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        guardians[def.guardianEmail] = { user, guardian };
+    }
+
+    const students = [];
+    const studentsByClass = Object.fromEntries(classDefs.map((def) => [def.classCode, []]));
+    for (const def of studentDefs) {
+        const user = await upsertUser(def.email, profileData(def, 'student'), hashedPassword);
+        const guardian = guardians[def.guardianEmail]?.guardian;
+        const student = await StudentModel.findOneAndUpdate(
+            { user: user._id },
+            {
+                $set: {
+                    class: classes[def.classCode]._id,
+                    guardian: guardian?._id,
+                    admissionNumber: def.admissionNumber || '',
+                    emergencyContact: def.guardianPhone || def.phone || '+254700000000',
+                },
+                $setOnInsert: {
+                    idType: 'National ID',
+                    identification: { front: PLACEHOLDER_DOC, back: PLACEHOLDER_DOC },
+                },
+            },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        const entry = { user, student, def };
+        students.push(entry);
+        studentsByClass[def.classCode].push(entry);
+    }
+
+    const courses = {};
+    for (const def of courseDefs) {
+        const courseTeachers = def.teacherEmails
+            .map((email) => teachers[email]?.teacher._id)
+            .filter(Boolean);
+        // In the Barongo demo, every student takes every registered course.
+        const courseStudents = students.map((entry) => entry.student._id);
+        const course = await CourseModel.findOneAndUpdate(
+            { courseCode: def.courseCode },
+            {
+                $set: {
+                    courseName: def.courseName,
+                    courseDescription: def.description,
+                    courseType: def.type,
+                    courseStatus: def.status,
+                    courseClass: def.classCode ? classes[def.classCode]._id : null,
+                    courseTeachers,
+                    courseStudents,
+                },
+                $setOnInsert: { courseCode: def.courseCode },
+            },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        courses[def.courseCode] = { course, def };
+    }
+
+    for (const def of classDefs) {
+        const classStudents = studentsByClass[def.classCode].map((entry) => entry.student._id);
+        const classTeachers = teacherDefs
+            .filter((teacher) => teacher.classes.includes(def.classCode))
+            .map((teacher) => teachers[teacher.email].teacher._id);
+        const classCourses = courseDefs
+            .filter((course) => course.status === 'Active')
+            .map((course) => courses[course.courseCode].course._id);
+        await ClassModel.findByIdAndUpdate(classes[def.classCode]._id, {
+            $set: { students: classStudents, teachers: classTeachers, courses: classCourses },
+        });
+    }
+
+    for (const [email, { guardian }] of Object.entries(guardians)) {
+        guardian.students = students
+            .filter((entry) => entry.def.guardianEmail === email)
+            .map((entry) => entry.student._id);
+        await guardian.save();
+    }
+
+    for (const def of teacherDefs) {
+        const classIds = def.classes.map((code) => classes[code]._id);
+        const studentIds = studentDefs
+            .filter((student) => def.classes.includes(student.classCode))
+            .map((student) => students.find((entry) => entry.def.email === student.email)?.student._id)
+            .filter(Boolean);
+        await TeacherModel.findByIdAndUpdate(teachers[def.email].teacher._id, {
+            $set: { classes: classIds, students: studentIds },
+        });
+    }
+
+    console.log(`   ✓ ${classDefs.length} classes`);
+    console.log(`   ✓ ${students.length} students (4 per class)`);
+    console.log(`   ✓ ${teacherDefs.length} teachers`);
+    console.log(`   ✓ ${Object.keys(courses).length} courses`);
+    return { classes, students, studentsByClass, teachers, guardians, courses };
+}
+
 async function loadExistingDemoContext() {
     const classes = {};
     for (const code of CLASS_CODES) {
@@ -1673,7 +1877,6 @@ async function loadExistingDemoContext() {
         if (!doc) return null;
         classes[code] = doc;
     }
-
     const teacherEmailMap = {
         sarah: SEED_MARKER_EMAIL,
         kwame: `kwame.owusu@${DEMO_EMAIL_DOMAIN}`,
@@ -1764,34 +1967,60 @@ function printCredentials() {
     console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 }
 
+// The configured Barongo demo database already has its own roster and course
+// assignments. Detect it before the older Achiever seed can create duplicates
+// or move those accounts into its unrelated sample classes.
+async function hasCurrentBarongoDemoRoster() {
+    const classes = await ClassModel.find({
+        classCode: { $in: BARONGO_DEMO_CLASS_CODES },
+    }).select('_id classCode').lean();
+    if (classes.length !== BARONGO_DEMO_CLASS_CODES.length) return false;
+
+    const classIds = classes.map((item) => item._id);
+    const studentCounts = await Promise.all(
+        classIds.map((classId) => StudentModel.countDocuments({ class: classId }))
+    );
+    if (studentCounts.some((count) => count !== 4)) return false;
+
+    const activeTeacherUsers = await UserModel.find({
+        role: 'teacher',
+        isDeleted: { $ne: true },
+    }).distinct('_id');
+    const teacherCount = await TeacherModel.countDocuments({
+        user: { $in: activeTeacherUsers },
+    });
+    const courseCount = await CourseModel.countDocuments();
+
+    return teacherCount === 36 && courseCount === 33;
+}
+
 const seedDemo = async ({ force = false } = {}) => {
     const alreadySeeded = await UserModel.exists({ email: SEED_MARKER_EMAIL });
     const hashedPassword = await bcrypt.hash(DEMO_PASSWORD, 10);
 
     if (alreadySeeded && !force) {
-        console.log('🌱 Demo school already exists — refreshing VIP + legacy enrichment.');
-        console.log(`   Demo password for @achiever.demo users: ${DEMO_PASSWORD}`);
-        const ctx = await loadExistingDemoContext();
-        if (!ctx) {
-            console.log('⚠️  Demo marker found but classes incomplete. Re-run with --force.');
-            return { skipped: true };
-        }
-        await seedVipAccounts(ctx, hashedPassword);
-        await enrichLegacyAccounts(ctx, hashedPassword);
-        printCredentials();
-        return { skipped: false, enrichedOnly: true };
+        console.log(
+            '⚠️  The old sample seed is present. Re-run with --force to replace its classes and demo accounts with the Barongo roster.'
+        );
+        return { skipped: true, requiresForce: true };
     }
 
     if (alreadySeeded && force) {
         await clearDemoData();
     }
 
-    const ctx = await seedDemoSchool(hashedPassword);
-    await seedVipAccounts(ctx, hashedPassword);
-    await enrichLegacyAccounts(ctx, hashedPassword);
-    printCredentials();
+    const existingBarongoRoster = await hasCurrentBarongoDemoRoster();
+    if (existingBarongoRoster) {
+        console.log('🔄 Refreshing the existing Barongo demo roster and its teacher/course links...');
+    } else {
+        console.log('🌱 Seeding the Barongo demo roster...');
+    }
+    await seedBarongoDemoRoster(hashedPassword);
+    console.log(
+        `   New demo accounts use ${DEMO_PASSWORD}; existing accounts keep their current passwords.`
+    );
 
-    return { skipped: false };
+    return { skipped: false, existingBarongoRoster };
 };
 
 module.exports = seedDemo;

@@ -30,6 +30,11 @@ export const getTeacherClasses = async () => {
   }
 }
 
+export const getTeacherCourses = async () => {
+  const { data } = await api.get('/api/teacher/courses')
+  return data.courses || []
+}
+
 export const getTeacherClassById = async (id) => {
   try {
     const { data } = await api.get(`/api/teacher/classes/${id}`)

@@ -8,6 +8,9 @@ import {
 import { USER_ROLES } from '../../../../../store/slices/uiSlice'
 import Button from '../../../../../components/Button'
 import MakeExam from './MakeExam'
+import ExamSittingForm from './ExamSittingForm'
+import ExamSittingsList from './ExamSittingsList'
+import { emptyExamForm } from './ExamForm'
 
 const dropdownRadius = { borderRadius: '1.1rem 0.35rem 1.1rem 0.35rem' }
 const menuRadius = { borderRadius: '1.2rem 0.4rem 1.2rem 0.4rem' }
@@ -149,6 +152,7 @@ const SearchExam = ({
   statusFilter,
   onStatusFilterChange,
   onExamCreated,
+  refreshKey,
 }) => {
   const { open } = useModal()
   const [query, setQuery] = useState('')
@@ -164,12 +168,28 @@ const SearchExam = ({
     })
   }
 
+  const handleAddSubjectExam = (sitting) => open({
+    title: `Add subject exam · ${sitting.title}`,
+    description: 'Create one subject exam and attach it to this report book group.',
+    size: 'xl',
+    content: <MakeExam initialValues={{ ...emptyExamForm, classId: String(sitting.class?._id || sitting.class), examSittingId: String(sitting._id || sitting.id) }} onSuccess={onExamCreated} />,
+  })
+
+
+  const handleCreateSitting = () => open({
+    title: 'Create exam sitting',
+    description: 'Group subject exams into a report book for a class.',
+    size: 'md',
+    content: <ExamSittingForm onSuccess={onExamCreated} />,
+  })
+
   const handleSubmit = (event) => {
     event.preventDefault()
     onSearch?.(query.trim())
   }
 
   return (
+    <>
     <section className='px-3 pt-3 pb-4 sm:px-4'>
       <div className='mb-5'>
         <h1 className='text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100'>
@@ -212,6 +232,7 @@ const SearchExam = ({
         <StatusDropdown value={statusFilter} onChange={onStatusFilterChange} />
 
         {isTeacher ? (
+          <div className='flex flex-wrap gap-2'>
           <Button
             type='button'
             variant='primary'
@@ -222,9 +243,16 @@ const SearchExam = ({
             <Plus className='size-3.5' strokeWidth={2} aria-hidden='true' />
             Schedule exam
           </Button>
+          <Button type='button' variant='secondary' size='sm' onClick={handleCreateSitting} className='shrink-0'>
+            <Plus className='size-3.5' strokeWidth={2} aria-hidden='true' />
+            Create report book group
+          </Button>
+          </div>
         ) : null}
       </div>
     </section>
+    {isTeacher ? <ExamSittingsList refreshKey={refreshKey} onAddSubjectExam={handleAddSubjectExam} /> : null}
+    </>
   )
 }
 

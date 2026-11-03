@@ -41,7 +41,9 @@ const getTeacherLabel = (course) => {
       .map((teacher) => {
         if (typeof teacher === 'string') return null
         if (teacher.name) return teacher.name
-        return [teacher.firstName, teacher.lastName].filter(Boolean).join(' ')
+        const firstName = teacher.firstName || teacher.user?.firstName
+        const lastName = teacher.lastName || teacher.user?.lastName
+        return [firstName, lastName].filter(Boolean).join(' ')
       })
       .filter(Boolean)
       .join(', ') || 'No teacher assigned'
@@ -86,9 +88,6 @@ const CourseItem = ({ course, view = 'grid' }) => {
   const studentsCount = getCount(
     course.studentsCount ?? course.courseStudents,
   )
-  const studentAccessLabel = course.courseType === 'Core'
-    ? 'All class students'
-    : `${studentsCount} enrolled`
   const materialsCount = getCount(
     course.materialsCount ?? course.courseMaterials,
   )

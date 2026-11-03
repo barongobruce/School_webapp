@@ -43,11 +43,13 @@ import {
   GuardianOnly,
   StudentOrTeacherOnly,
   TeacherOnly,
+  default as RequireRole,
 } from './pages/dashboard/components/RequireRole.jsx'
 import Payments from './pages/dashboard/pages/payments/Payments.jsx'
 import PaymentSuccess from './pages/dashboard/pages/payments/PaymentSuccess.jsx'
 import PaymentFailed from './pages/dashboard/pages/payments/PaymentFailed.jsx'
 import AiTutor from './pages/dashboard/pages/aiTutor/AiTutor.jsx'
+import RecycleBin from './pages/dashboard/pages/RecycleBin.jsx'
 
 const router = createBrowserRouter([
   {
@@ -166,6 +168,7 @@ const router = createBrowserRouter([
         path: '/dashboard/exams',
         element: <Exams />,
       },
+      { path: '/dashboard/recycle-bin', element: <TeacherOnly><RecycleBin /></TeacherOnly> },
       {
         path: '/dashboard/exams/:id',
         element: <ExamDetails />,
@@ -200,15 +203,15 @@ const router = createBrowserRouter([
       },
       {
         path: '/dashboard/payments',
-        element: <Payments />,
+        element: <RequireRole allowedRoles={['student', 'guardian', 'parent']}><Payments /></RequireRole>,
       },
       {
         path: '/dashboard/payments/success',
-        element: <PaymentSuccess />,
+        element: <RequireRole allowedRoles={['student', 'guardian', 'parent']}><PaymentSuccess /></RequireRole>,
       },
       {
         path: '/dashboard/payments/failed',
-        element: <PaymentFailed />,
+        element: <RequireRole allowedRoles={['student', 'guardian', 'parent']}><PaymentFailed /></RequireRole>,
       },
       {
         path: '/dashboard/profile',

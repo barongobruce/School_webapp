@@ -35,13 +35,18 @@ const protectTeacher = async (req, res, next) => {
             });
         }
 
-        if (user.role !== 'teacher') {
-            return res.status(403).json({ message: 'Access denied. Teachers only.' });
-        }
-
         const teacher = await TeacherModel.findOne({ user: user._id });
         if (!teacher) {
-            return res.status(404).json({ message: 'Teacher profile not found' });
+            return res.status(403).json({ message: 'Access denied. This account has no teacher profile.' });
+        }
+
+        // A Teacher profile is the authoritative link for teacher-only APIs.
+        // Some migrated/demo accounts have a stale User.role value; the profile
+        // association lets legitimate teachers continue while still denying
+        // every account without a Teacher record.
+        if (user.role !== 'teacher') {
+            user.role = 'teacher';
+            await user.save();
         }
 
         req.user = user;

@@ -23,6 +23,7 @@ import Button from '../../../../components/Button'
 import EditExam from './components/EditExam'
 import EnterExamResults from './components/EnterExamResults'
 import ExamResults from './components/ExamResults'
+import ReportBook from './components/ReportBook'
 
 const cardRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }
 const avatarRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }
@@ -240,6 +241,17 @@ const ExamDetails = () => {
     })
   }
 
+  const handleReportBook = () => {
+    const sittingId = exam?.examSitting?._id || exam?.examSitting
+    if (!sittingId) return
+    open({
+      title: 'Report book',
+      description: exam.examSitting?.title || 'Combined subject results',
+      size: 'xl',
+      content: <ReportBook sittingId={sittingId} isTeacher={isTeacher} />,
+    })
+  }
+
   if (loading) {
     return <ExamDetailsSkeleton />
   }
@@ -293,6 +305,10 @@ const ExamDetails = () => {
           Back to exams
         </Link>
 
+        <div className='flex flex-wrap gap-2'>
+        {exam.examSitting ? <Button type='button' variant='secondary' size='sm' onClick={handleReportBook}>
+          <BookOpen className='size-3.5' strokeWidth={1.75} /> Report book
+        </Button> : null}
         {isTeacher ? (
           <div className='flex flex-wrap gap-2'>
             <Button
@@ -315,6 +331,7 @@ const ExamDetails = () => {
             </Button>
           </div>
         ) : null}
+        </div>
       </div>
 
       <div className={`mb-4 ${surface} p-4 sm:p-5`} style={cardRadius}>

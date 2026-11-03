@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   BarChart3,
   DollarSign,
+  Trash2,
   Megaphone,
   BrainCircuit,
 } from 'lucide-react'
@@ -62,6 +63,7 @@ export const sidebarMenu = [
     label: 'Homeworks',
   },
   { id: 7, path: '/dashboard/exams', icon: FileText, label: 'Exams' },
+  { id: 16, path: '/dashboard/recycle-bin', icon: Trash2, label: 'Recycle Bin', roles: TEACHER_ROLES },
   {
     id: 8,
     path: '/dashboard/attendance',
@@ -81,6 +83,7 @@ export const sidebarMenu = [
     path: '/dashboard/payments',
     icon: DollarSign,
     label: 'Payments',
+    roles: [USER_ROLES.STUDENT, USER_ROLES.GUARDIAN, USER_ROLES.PARENT],
   },
   // { id: 13, path: '/dashboard/profile', icon: User, label: 'Profile' },
   // { id: 14, path: '/dashboard/settings', icon: Settings, label: 'Settings' },

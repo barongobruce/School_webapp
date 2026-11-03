@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import useModal from '../../../../../hooks/useModal'
 import { getMaterialFileName } from '../../../../../lib/homework.requests'
-import { getTeacherClasses } from '../../../../../lib/teacher.requests'
+import { getTeacherClasses, getTeacherCourses } from '../../../../../lib/teacher.requests'
 import Button from '../../../../../components/Button'
 import DatePicker from '../../../components/DatePicker'
 import IconInput from '../../../components/IconInput'
@@ -157,6 +157,7 @@ const HomeworkForm = ({
   const { close } = useModal()
   const [form, setForm] = useState(initialValues)
   const [classes, setClasses] = useState([])
+  const [allCourses, setAllCourses] = useState([])
   const [loadingClasses, setLoadingClasses] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -171,9 +172,10 @@ const HomeworkForm = ({
     const loadClasses = async () => {
       setLoadingClasses(true)
       try {
-        const data = await getTeacherClasses()
+        const [data, courses] = await Promise.all([getTeacherClasses(), getTeacherCourses()])
         if (cancelled) return
         setClasses(data.classes || [])
+        setAllCourses(courses)
       } catch (err) {
         if (!cancelled) {
           setError(err.message || 'Failed to load your classes.')
@@ -200,22 +202,11 @@ const HomeworkForm = ({
     [classes],
   )
 
-  const courseOptions = useMemo(() => {
-    const selectedClass = classes.find(
-      (classItem) => String(classItem._id || classItem.id) === form.classId,
-    )
-    const courses = (selectedClass?.courses || []).filter(
-      (course) =>
-        course &&
-        (course.courseStatus == null || course.courseStatus === 'Active'),
-    )
-
-    return courses.map((course) => ({
+  const courseOptions = useMemo(() => allCourses.map((course) => ({
       value: String(course._id || course.id),
       label: course.courseName || 'Untitled course',
       description: course.courseCode || undefined,
-    }))
-  }, [classes, form.classId])
+    })), [allCourses])
 
   const materialCount =
     (form.existingMaterials?.length || 0) + (form.materialFiles?.length || 0)

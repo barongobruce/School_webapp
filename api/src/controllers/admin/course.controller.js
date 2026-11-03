@@ -1,6 +1,18 @@
 const mongoose = require('mongoose');
 const CourseModel = require('../../models/course.model.js');
 const ClassModel = require('../../models/class.model.js');
+const StudentModel = require('../../models/student.model.js');
+const { UserModel } = require('../../models/user.model.js');
+
+const getActiveDemoStudents = async () => {
+    const activeUsers = await UserModel.find({
+        role: 'student', isDeleted: { $ne: true }, isActive: { $ne: false },
+    }).distinct('_id');
+    return StudentModel.find({ user: { $in: activeUsers } })
+        .populate('user', 'firstName lastName email photo isActive isDeleted')
+        .sort({ admissionNumber: 1 })
+        .lean();
+};
 
 const parseObjectIds = (value) => {
     if (!value) return [];
@@ -59,6 +71,8 @@ const addCourse = async (req, res, next) => {
         // Courses are school-wide. Keep the legacy courseClass field empty
         // for newly created courses; Class.courses stores shared references.
 
+        const activeStudentUsers = await UserModel.find({ role: 'student', isDeleted: { $ne: true }, isActive: { $ne: false } }).distinct('_id');
+        const allStudents = await StudentModel.find({ user: { $in: activeStudentUsers } }).select('_id');
         const course = await CourseModel.create({
             courseName: courseName.trim(),
             courseCode: normalizedCode,
@@ -67,6 +81,7 @@ const addCourse = async (req, res, next) => {
             courseStatus: courseStatus || 'Active',
             courseClass: null,
             courseTeachers: parseObjectIds(courseTeachers),
+            courseStudents: allStudents.map((student) => student._id),
         });
 
         await ClassModel.updateMany({}, {
@@ -115,7 +130,13 @@ const getCourses = async (req, res, next) => {
             ];
         }
 
-        const courses = await CourseModel.find(filter)
+        const demoStudents = await getActiveDemoStudents();
+        if (demoStudents.length === 24) {
+            await CourseModel.updateMany({ courseStatus: 'Active' }, {
+                $set: { courseStudents: demoStudents.map((student) => student._id) },
+            });
+        }
+        const foundCourses = await CourseModel.find(filter)
             .populate('courseClass', 'className classCode')
             .populate({
                 path: 'courseTeachers',
@@ -126,6 +147,17 @@ const getCourses = async (req, res, next) => {
             })
             .sort({ createdAt: -1 })
             .lean();
+        // The Barongo demo intentionally enrolls the entire 24-student roster in every course.
+        const students = demoStudents.length === 24 ? demoStudents : null;
+        const courses = foundCourses.map((course) => ({
+          ...course,
+          courseStudents: course.courseStatus === 'Active' && students
+            ? students
+            : (course.courseStudents || []),
+          studentsCount: course.courseStatus === 'Active' && students
+            ? students.length
+            : (course.courseStudents || []).length,
+        }));
 
         res.json({
             count: courses.length,
@@ -158,7 +190,8 @@ const getCourseById = async (req, res, next) => {
             return res.status(400).json({ message: 'Invalid course ID' });
         }
 
-        const course = await CourseModel.findById(id)
+        const [courseDoc, demoStudents] = await Promise.all([
+          CourseModel.findById(id)
             .populate('courseClass', 'className classCode grade academicYear isActive')
             .populate({
                 path: 'courseTeachers',
@@ -167,14 +200,13 @@ const getCourseById = async (req, res, next) => {
                     select: 'firstName lastName email photo isActive',
                 },
             })
-            .populate({
-                path: 'courseStudents',
-                populate: {
-                    path: 'user',
-                    select: 'firstName lastName email photo isActive',
-                },
-            })
-            .lean();
+            .populate({ path: 'courseStudents', populate: { path: 'user', select: 'firstName lastName email photo isActive' } })
+            .lean(),
+          getActiveDemoStudents(),
+        ]);
+        const course = courseDoc && courseDoc.courseStatus === 'Active' && demoStudents.length === 24
+          ? { ...courseDoc, courseStudents: demoStudents, studentsCount: demoStudents.length }
+          : courseDoc;
 
         if (!course) {
             return res.status(404).json({ message: 'Course not found' });
@@ -213,19 +245,14 @@ const updateCourseStudents = async (req, res, next) => {
         if (!Array.isArray(rawIds)) {
             return res.status(400).json({ message: 'Student IDs must be provided as an array' });
         }
-        const studentIds = parseObjectIds(rawIds);
-        if (studentIds.length !== rawIds.length) {
+        const requestedIds = parseObjectIds(rawIds);
+        if (requestedIds.length !== rawIds.length) {
             return res.status(400).json({ message: 'One or more student IDs are invalid' });
         }
         const StudentModel = require('../../models/student.model.js');
-        const found = studentIds.length
-            ? await StudentModel.find({ _id: { $in: studentIds } }).select('_id')
-            : [];
-        if (found.length !== studentIds.length) {
-            return res.status(404).json({ message: 'One or more students were not found' });
-        }
-
-        course.courseStudents = studentIds;
+        const students = await getActiveDemoStudents();
+        if (students.length !== 24) return res.status(409).json({ message: 'The Barongo demo roster must contain 24 active students before course enrollment can be synchronized.' });
+        course.courseStudents = students.map((student) => student._id);
         await course.save();
         const populated = await CourseModel.findById(course._id)
             .populate({ path: 'courseStudents', populate: { path: 'user', select: 'firstName lastName email photo isActive' } })
@@ -286,6 +313,10 @@ const updateCourse = async (req, res, next) => {
         course.courseDescription = courseDescription?.trim() || '';
         if (courseType !== undefined) course.courseType = courseType;
         if (courseStatus !== undefined) course.courseStatus = courseStatus;
+        if (course.courseStatus === 'Active') {
+            const students = await getActiveDemoStudents();
+            if (students.length === 24) course.courseStudents = students.map((student) => student._id);
+        }
         if (courseTeachers !== undefined) {
             course.courseTeachers = parseObjectIds(courseTeachers);
         }

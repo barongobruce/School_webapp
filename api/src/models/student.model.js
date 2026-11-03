@@ -11,6 +11,7 @@ const studentSchema = new Schema({
         back: {type: String, default: '', maxlength: [500, 'ID back must be less than 500 characters']},
     },
     class: {type: Schema.Types.ObjectId, ref: 'Class'},
+    admissionNumber: {type: String, trim: true, default: '', maxlength: 40},
     guardian: {type: Schema.Types.ObjectId, ref: 'Guardian'},
     emergencyContact: {type: String, required: true, trim: true, maxlength: [20, 'Emergency contact must be less than 20 characters']},
     assignments: [{type: Schema.Types.ObjectId, ref: 'Assignment'}],

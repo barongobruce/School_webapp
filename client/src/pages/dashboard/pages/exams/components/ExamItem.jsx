@@ -1,6 +1,7 @@
 import React from 'react'
 import { Calendar, Clock, GraduationCap, MapPin } from 'lucide-react'
 import Button from '../../../../../components/Button'
+import TrashRecordButton from '../../../components/TrashRecordButton'
 
 const cardRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }
 const avatarRadius = { borderRadius: '0.95rem 0.3rem 0.95rem 0.3rem' }
@@ -119,9 +120,7 @@ const ExamItem = ({ exam, view = 'grid' }) => {
           {statusLabel}
         </span>
 
-        <Button to={detailsPath} variant='secondary' size='sm'>
-          View
-        </Button>
+        <div className='flex items-center gap-2'><Button to={detailsPath} variant='secondary' size='sm'>View</Button><TrashRecordButton type='exam' id={examId} canDelete={exam.canDelete} onDone={() => window.location.reload()} /></div>
       </article>
     )
   }
@@ -184,9 +183,7 @@ const ExamItem = ({ exam, view = 'grid' }) => {
           {exam.totalMarks != null ? `${exam.totalMarks} marks` : ''}
           {exam.passingMarks != null ? ` · pass ${exam.passingMarks}` : ''}
         </span>
-        <Button to={detailsPath} variant='secondary' size='sm'>
-          View
-        </Button>
+        <div className='flex items-center gap-2'><Button to={detailsPath} variant='secondary' size='sm'>View</Button><TrashRecordButton type='exam' id={examId} canDelete={exam.canDelete} onDone={() => window.location.reload()} /></div>
       </div>
     </article>
   )

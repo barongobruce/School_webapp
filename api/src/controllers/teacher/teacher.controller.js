@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const ClassModel = require('../../models/class.model.js');
 const StudentModel = require('../../models/student.model.js');
 const GuardianModel = require('../../models/guardian.model.js');
+const CourseModel = require('../../models/course.model.js');
 const { populateUser, USER_PUBLIC_SELECT } = require('../../utils/userHelpers.js');
 
 const CLASS_SELECT =
@@ -112,6 +113,15 @@ const getTeacherClasses = async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+};
+
+const getTeacherCourses = async (req, res, next) => {
+    try {
+        const courses = await CourseModel.find({ courseStatus: 'Active' })
+            .select('courseName courseCode courseStatus courseClass courseTeachers')
+            .sort({ courseName: 1 }).lean();
+        res.json({ count: courses.length, courses });
+    } catch (error) { next(error); }
 };
 
 const getTeacherClassById = async (req, res, next) => {
@@ -271,6 +281,7 @@ const getTeacherGuardianById = async (req, res, next) => {
 
 module.exports = {
     getTeacherClasses,
+    getTeacherCourses,
     getTeacherClassById,
     getTeacherGuardians,
     getTeacherGuardianById,

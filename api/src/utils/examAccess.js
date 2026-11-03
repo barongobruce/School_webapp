@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const StudentModel = require('../models/student.model.js');
 const ClassModel = require('../models/class.model.js');
 const GuardianModel = require('../models/guardian.model.js');
+const CourseModel = require('../models/course.model.js');
 const {assertValidObjectId, isAssignedClass, resolveAccessContext, getAccessibleCourses} = require('./lessonAccess.js');
 
 const EXAM_TYPES = ['midterm', 'final', 'quiz', 'unit_test', 'other'];
@@ -43,6 +44,10 @@ const examPopulate = [
             select: 'firstName lastName photo isDeleted isActive',
         },
     },
+    { path: 'course', select: 'courseName courseCode courseStudents' },
+    { path: 'results.updatedBy', select: 'user', populate: { path: 'user', select: 'firstName lastName' } },
+    { path: 'results.history.teacher', select: 'user', populate: { path: 'user', select: 'firstName lastName' } },
+    { path: 'examSitting', select: 'title academicYear term schoolName motto logoUrl class' },
 ];
 
 const uniqueIds = (ids = []) => [
@@ -102,26 +107,41 @@ const serializeResultRow = (student, result, totalMarks = 0, passingMarks = 0) =
         hasResult,
         percentage,
         passed,
+        updatedBy: result?.updatedBy?.user ? `${result.updatedBy.user.firstName || ''} ${result.updatedBy.user.lastName || ''}`.trim() : '',
+        updatedAt: result?.updatedAt || null,
+        history: (result?.history || []).map((entry) => ({
+            teacher: entry.teacher?.user ? `${entry.teacher.user.firstName || ''} ${entry.teacher.user.lastName || ''}`.trim() : '',
+            changedAt: entry.changedAt,
+            previousMarks: entry.previousMarks,
+            marksObtained: entry.marksObtained,
+            previousAbsent: entry.previousAbsent,
+            isAbsent: entry.isAbsent,
+            remarks: entry.remarks || '',
+        })),
     };
 };
 
-const loadClassStudents = async (classId) => {
+const loadClassStudents = async (classId, courseId = null) => {
     if (!classId) return [];
 
     const classItem = await ClassModel.findById(classId)
         .select('students')
         .lean();
 
-    const studentIds = uniqueIds([
-        ...(classItem?.students || []),
-    ]);
+    let rosterIds = classItem?.students || [];
+    if (courseId) {
+        const course = await CourseModel.findById(courseId).select('courseStudents').lean();
+        const enrolledIds = new Set((course?.courseStudents || []).map(String));
+        rosterIds = rosterIds.filter((id) => enrolledIds.has(String(id)));
+    }
+    const studentIds = uniqueIds(rosterIds);
 
     if (!studentIds.length) return [];
 
     const students = await StudentModel.find({
         _id: { $in: studentIds },
     })
-        .select('user class')
+        .select('user class admissionNumber')
         .populate({
             path: 'user',
             select: 'firstName lastName photo isDeleted isActive',
@@ -266,7 +286,8 @@ const buildExamVisibilityQuery = (context) => {
             query._id = null;
             return query;
         }
-        query.teacher = context.teacherId;
+        if (!context.classIds.length) { query._id = null; return query; }
+        query.class = { $in: context.classIds.map((id) => new mongoose.Types.ObjectId(id)) };
         return query;
     }
 
@@ -285,11 +306,8 @@ const canAccessExam = (exam, context) => {
     if (!exam || !context?.role) return false;
 
     if (context.role === 'teacher') {
-        return (
-            context.teacherId &&
-            String(exam.teacher?._id || exam.teacher) ===
-                String(context.teacherId)
-        );
+        const classId = String(exam.class?._id || exam.class || '');
+        return Boolean(context.teacherId && context.classIds.includes(classId));
     }
 
     const classId = String(exam.class?._id || exam.class || '');

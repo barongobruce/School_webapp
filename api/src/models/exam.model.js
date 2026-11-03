@@ -6,7 +6,18 @@ const resultSchema = new Schema({
     grade: {type: String, trim: true, default: ''},
     remarks: {type: String, trim: true, default: ''},
     isAbsent: {type: Boolean, default: false},
-}, {_id: false});
+    updatedBy: {type: Schema.Types.ObjectId, ref: 'Teacher'},
+    updatedAt: {type: Date},
+    history: [{
+        teacher: {type: Schema.Types.ObjectId, ref: 'Teacher'},
+        changedAt: {type: Date, default: Date.now},
+        previousMarks: {type: Number, default: null},
+        marksObtained: {type: Number, default: null},
+        previousAbsent: {type: Boolean, default: false},
+        isAbsent: {type: Boolean, default: false},
+        remarks: {type: String, trim: true, default: ''},
+    }],
+});
 
 const examSchema = new Schema({
     title: {type: String, required: true, trim: true, maxlength: [100, 'Title cannot exceed 100 characters']},
@@ -14,6 +25,8 @@ const examSchema = new Schema({
     subject: {type: String, required: true, trim: true},
     examType: {type: String, required: true, enum: ['midterm', 'final', 'quiz', 'unit_test', 'other'], default: 'other'},
     class: {type: Schema.Types.ObjectId, ref: 'Class', required: true},
+    course: {type: Schema.Types.ObjectId, ref: 'Course', default: null},
+    examSitting: {type: Schema.Types.ObjectId, ref: 'ExamSitting', default: null},
     teacher: {type: Schema.Types.ObjectId, ref: 'Teacher', required: true},
     students: [{type: Schema.Types.ObjectId, ref: 'Student'}],
     examDate: {type: Date, required: true},
@@ -27,6 +40,7 @@ const examSchema = new Schema({
     status: {type: String, enum: ['scheduled', 'ongoing', 'completed', 'cancelled'], default: 'scheduled'},
     results: [resultSchema],
     isActive: {type: Boolean, default: true},
+    deletedAt: {type: Date, default: null, expires: 60 * 60 * 24 * 90},
 }, {timestamps: true});
 
 

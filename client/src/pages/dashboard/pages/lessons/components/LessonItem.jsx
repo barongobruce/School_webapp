@@ -1,6 +1,7 @@
 import React from 'react'
 import { Bookmark, Calendar, Clock, GraduationCap } from 'lucide-react'
 import Button from '../../../../../components/Button'
+import TrashRecordButton from '../../../components/TrashRecordButton'
 
 const cardRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }
 const avatarRadius = { borderRadius: '0.95rem 0.3rem 0.95rem 0.3rem' }
@@ -89,9 +90,7 @@ const LessonItem = ({ lesson, view = 'grid' }) => {
           </p>
         </div>
 
-        <Button to={detailsPath} variant='secondary' size='sm'>
-          View
-        </Button>
+        <div className='flex items-center gap-2'><Button to={detailsPath} variant='secondary' size='sm'>View</Button><TrashRecordButton type='lesson' id={lessonId} onDone={() => window.location.reload()} /></div>
       </article>
     )
   }
@@ -154,9 +153,7 @@ const LessonItem = ({ lesson, view = 'grid' }) => {
         <p className='truncate font-mono text-[11px] text-gray-400 dark:text-gray-500'>
           {lessonId}
         </p>
-        <Button to={detailsPath} variant='secondary' size='sm'>
-          View Plan
-        </Button>
+        <div className='flex items-center gap-2'><Button to={detailsPath} variant='secondary' size='sm'>View Plan</Button><TrashRecordButton type='lesson' id={lessonId} onDone={() => window.location.reload()} /></div>
       </div>
     </article>
   )

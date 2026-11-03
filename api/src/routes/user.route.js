@@ -5,7 +5,7 @@ const { handleComplaintUpload } = require('../middleware/multer.middleware');
 const {makeComplaint, updateComplaint, getComplaints, getComplaintById} = require('../controllers/user/user.controller');
 const {getMyCourses, getMyLessons, getMyLessonById} = require('../controllers/user/lesson.controller');
 const {getMyHomeworks, getMyHomeworkById} = require('../controllers/user/homework.controller');
-const {getMyExams, getMyExamById} = require('../controllers/user/exam.controller');
+const {getMyExams, getMyExamById, getExamSittingReport} = require('../controllers/user/exam.controller');
 const {getMyAttendance, getMyAttendanceSummary, getMyLessonAttendance, getMyAttendanceWards} = require('../controllers/user/attendance.controller');
 const { getMyDashboard } = require('../controllers/user/dashboard.controller');
 const {getMyPayments, getMyPaymentById, checkoutPayment, confirmCheckoutSession} = require('../controllers/user/payment.controller');
@@ -57,6 +57,7 @@ router.get('/lessons/:id', protectUser, getMyLessonById);
 router.get('/homeworks', protectUser, getMyHomeworks);
 router.get('/homeworks/:id', protectUser, getMyHomeworkById);
 router.get('/exams', protectUser, getMyExams);
+router.get('/exam-sittings/:id/report', protectUser, getExamSittingReport);
 router.get('/exams/:id', protectUser, getMyExamById);
 
 router.get('/attendance', protectUser, getMyAttendance);

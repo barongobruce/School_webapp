@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const HomeworkModel = require('../../models/homework.model.js');
 const ClassModel = require('../../models/class.model.js');
 const CourseModel = require('../../models/course.model.js');
@@ -57,7 +58,7 @@ const toMaterialUrls = (value) => {
     ].slice(0, MAX_MATERIALS);
 };
 
-const getAssignedClassOrThrow = async (classId, teacher) => {
+const getAssignedClassOrThrow = async (classId, teacher, courseId = null) => {
     assertValidObjectId(classId, 'class ID');
 
     const classItem = await ClassModel.findById(classId)
@@ -70,7 +71,20 @@ const getAssignedClassOrThrow = async (classId, teacher) => {
         throw error;
     }
 
-    if (!isAssignedClass(classItem, teacher)) {
+    let hasAccess = isAssignedClass(classItem, teacher);
+    if (!hasAccess && courseId && mongoose.Types.ObjectId.isValid(courseId)) {
+        const linkedCourse = await CourseModel.findOne({
+            _id: courseId,
+            courseStatus: 'Active',
+            courseTeachers: teacher._id,
+            $or: [
+                { courseClass: classItem._id },
+                { _id: { $in: classItem.courses || [] } },
+            ],
+        }).select('_id').lean();
+        hasAccess = Boolean(linkedCourse);
+    }
+    if (!hasAccess) {
         const error = new Error(
             'Access denied. This class is not assigned to you.'
         );
@@ -159,7 +173,7 @@ const parseHomeworkInput = async (
         throw error;
     }
 
-    const classItem = await getAssignedClassOrThrow(classId, teacher);
+    const classItem = await getAssignedClassOrThrow(classId, teacher, courseId);
 
     let course = null;
     let subjectName = String(subject || '').trim();
@@ -244,6 +258,7 @@ const updateHomework = async (req, res, next) => {
             _id: id,
             teacher: req.teacher._id,
             isActive: true,
+            deletedAt: null,
         });
 
         if (!existing) {
@@ -301,6 +316,7 @@ const getTeacherHomeworks = async (req, res, next) => {
         const homeworks = await HomeworkModel.find({
             teacher: req.teacher._id,
             isActive: true,
+            deletedAt: null,
         })
             .populate(homeworkPopulate)
             .sort({ dueDate: 1 })

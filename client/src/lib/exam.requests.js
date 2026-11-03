@@ -147,3 +147,33 @@ export const saveExamResults = async (id, results) => {
     throw new Error(getErrorMessage(error))
   }
 }
+
+export const getTeacherExamSittings = async (classId) => {
+  const { data } = await api.get('/api/teacher/exam-sittings', { params: { classId } })
+  return data.sittings || []
+}
+
+export const getTeacherExams = async () => {
+  const { data } = await api.get('/api/teacher/exams')
+  return normalizeExams(data.exams || [])
+}
+
+export const createExamSitting = async (payload) => {
+  const { data } = await api.post('/api/teacher/exam-sittings', payload)
+  return data.sitting
+}
+
+export const updateExamSittingBranding = async (id, payload) => {
+  const { data } = await api.patch(`/api/teacher/exam-sittings/${id}/branding`, payload)
+  return data.sitting
+}
+
+export const saveStudentReportRemark = async (sittingId, studentId, remarks) => {
+  const { data } = await api.put(`/api/teacher/exam-sittings/${sittingId}/reports/${studentId}/remarks`, { remarks })
+  return data
+}
+
+export const getExamSittingReport = async (id) => {
+  const { data } = await api.get(`/api/user/exam-sittings/${id}/report`)
+  return data
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -84,6 +85,8 @@ const StatCard = ({ label, value, valueClassName = '' }) => (
 )
 
 const StudentDetails = () => {
+  const currentRole = useSelector((state) => state.user.user?.role)
+  const canSeeStudentFees = currentRole !== 'teacher'
   const { id } = useParams()
   const [student, setStudent] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -278,6 +281,7 @@ const StudentDetails = () => {
       </div>
 
       <div className='mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3'>
+        {canSeeStudentFees && <>
         <StatCard
           label='Fees paid'
           value={formatFees(feesPaid)}
@@ -292,6 +296,7 @@ const StudentDetails = () => {
               : 'text-blue-600 dark:text-blue-400'
           }
         />
+        </>}
         <StatCard
           label='Attendance'
           value={`${student.attendanceSummary?.presentRate ?? 0}%`}
@@ -300,7 +305,7 @@ const StudentDetails = () => {
       </div>
 
       <div className='mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2'>
-        <div className='rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900'>
+        {canSeeStudentFees && <div className='rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900'>
           <div className='mb-2 flex items-center justify-between gap-3'>
             <h2 className='text-sm font-semibold! text-gray-900 dark:text-gray-100'>
               Fee payment progress
@@ -325,7 +330,7 @@ const StudentDetails = () => {
           <p className='mt-2 text-xs text-gray-500 dark:text-gray-400'>
             {formatFees(feesPaid)} of {formatFees(feesTotal)} paid
           </p>
-        </div>
+        </div>}
 
         <section className='rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900'>
           <div className='mb-4 flex items-center justify-between gap-3'>

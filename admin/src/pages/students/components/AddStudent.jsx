@@ -89,6 +89,7 @@ const emptyPreviews = {
 const initialForm = {
   firstName: '',
   lastName: '',
+  admissionNumber: '',
   gender: '',
   dateOfBirth: '',
   class: '',
@@ -672,6 +673,7 @@ const AddStudentForm = ({ onSuccess }) => {
     const formData = new FormData()
     formData.append('firstName', form.firstName.trim())
     formData.append('lastName', form.lastName.trim())
+    formData.append('admissionNumber', form.admissionNumber.trim())
     formData.append('email', form.email.trim())
     formData.append('demoEnrollment', String(demoEnrollment))
     formData.append('dateOfBirth', form.dateOfBirth)
@@ -858,6 +860,17 @@ const AddStudentForm = ({ onSuccess }) => {
                   />
                 </Field>
               </div>
+              <Field label='Admission number' id='admissionNumber'>
+                <IconInput
+                  id='admissionNumber'
+                  name='admissionNumber'
+                  icon={IdCard}
+                  value={form.admissionNumber}
+                  onChange={handleChange}
+                  placeholder='e.g. 10282'
+                  maxLength={40}
+                />
+              </Field>
               <div>
                 <p className={`${labelClass} mb-2`}>ID document</p>
                 {form.idType ? (

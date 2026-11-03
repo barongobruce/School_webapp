@@ -32,6 +32,8 @@ const EnterExamResults = ({ exam, results = [], onSuccess }) => {
           ? String(row.marksObtained)
           : '',
       remarks: row.remarks || '',
+      updatedBy: row.updatedBy || '',
+      updatedAt: row.updatedAt || null,
     })),
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -49,6 +51,8 @@ const EnterExamResults = ({ exam, results = [], onSuccess }) => {
             ? String(row.marksObtained)
             : '',
         remarks: row.remarks || '',
+        updatedBy: row.updatedBy || '',
+        updatedAt: row.updatedAt || null,
       })),
     )
   }, [results])
@@ -208,6 +212,7 @@ const EnterExamResults = ({ exam, results = [], onSuccess }) => {
                 <span className='min-w-0 truncate text-[13px] font-semibold text-gray-900 dark:text-white'>
                   {row.name}
                 </span>
+                {row.updatedAt ? <span className='text-[10px] text-gray-400'>Last saved by {row.updatedBy || 'a teacher'} · {new Date(row.updatedAt).toLocaleString()}</span> : null}
               </div>
 
               <div className='flex flex-wrap items-center gap-2'>
