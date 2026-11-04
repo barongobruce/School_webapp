@@ -229,6 +229,13 @@ const resolveExamStudentScope = async (user, context) => {
     }
 
     if (context.role === 'guardian' || context.role === 'parent') {
+        if (context.studentIds?.length) {
+            return {
+                mode: 'wards',
+                studentIds: uniqueIds(context.studentIds),
+            };
+        }
+
         const guardian = await GuardianModel.findOne({ user: user._id })
             .select('students')
             .lean();

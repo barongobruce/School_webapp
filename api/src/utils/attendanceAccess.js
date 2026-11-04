@@ -30,9 +30,13 @@ const resolveAttendanceContext = async (user) => {
             .select('_id students')
             .lean();
 
-        const wardIds = uniqueIds(guardian?.students || []);
-        const wards = wardIds.length
-            ? await StudentModel.find({ _id: { $in: wardIds } })
+        const wards = guardian
+            ? await StudentModel.find({
+                  $or: [
+                      { _id: { $in: guardian.students || [] } },
+                      { guardian: guardian._id },
+                  ],
+              })
                   .select('_id class user')
                   .populate({
                       path: 'user',
@@ -40,10 +44,10 @@ const resolveAttendanceContext = async (user) => {
                   })
                   .lean()
             : [];
-
         const activeWards = wards.filter(
             (ward) => ward?.user && !ward.user.isDeleted
         );
+        const wardIds = uniqueIds(activeWards.map((ward) => ward._id));
 
         return {
             ...base,

@@ -10,6 +10,7 @@ import Button from '../../../../../components/Button'
 import MakeExam from './MakeExam'
 import ExamSittingForm from './ExamSittingForm'
 import ExamSittingsList from './ExamSittingsList'
+import MyReportBooks from './MyReportBooks'
 import SubjectResultExamForm from './SubjectResultExamForm'
 import { getTeacherClasses } from '../../../../../lib/teacher.requests'
 
@@ -160,6 +161,7 @@ const SearchExam = ({
   const [canCreateGroup, setCanCreateGroup] = useState(false)
   const userRole = useSelector((state) => state.user.user?.role)
   const isTeacher = userRole === USER_ROLES.TEACHER
+  const canViewReportBooks = [USER_ROLES.STUDENT, USER_ROLES.GUARDIAN, USER_ROLES.PARENT].includes(userRole)
 
   useEffect(() => {
     if (!isTeacher) return
@@ -259,6 +261,7 @@ const SearchExam = ({
       </div>
     </section>
     {isTeacher ? <ExamSittingsList refreshKey={refreshKey} onAddSubjectExam={handleAddSubjectExam} /> : null}
+    {canViewReportBooks ? <MyReportBooks refreshKey={refreshKey} /> : null}
     </>
   )
 }

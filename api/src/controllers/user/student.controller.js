@@ -254,12 +254,20 @@ const resolveGuardianWardIds = async (user) => {
     const guardian = await GuardianModel.findById(access.guardianId)
         .select('students')
         .lean();
+    const linkedStudents = guardian
+        ? await StudentModel.find({
+              $or: [
+                  { _id: { $in: guardian.students || [] } },
+                  { guardian: guardian._id },
+              ],
+          })
+              .select('_id')
+              .lean()
+        : [];
 
     return {
         access,
-        wardIds: (guardian?.students || [])
-            .filter(Boolean)
-            .map((id) => String(id)),
+        wardIds: linkedStudents.map((student) => String(student._id)),
     };
 };
 

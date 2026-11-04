@@ -123,7 +123,7 @@ const resolveAccessContext = async (user) => {
         };
     }
 
-    if (user.role === 'guardian') {
+    if (user.role === 'guardian' || user.role === 'parent') {
         const guardian = await GuardianModel.findOne({ user: user._id })
             .select('_id students')
             .lean();
@@ -139,7 +139,10 @@ const resolveAccessContext = async (user) => {
         }
 
         const wards = await StudentModel.find({
-            _id: { $in: guardian.students || [] },
+            $or: [
+                { _id: { $in: guardian.students || [] } },
+                { guardian: guardian._id },
+            ],
         })
             .select('_id class')
             .lean();
