@@ -6,17 +6,10 @@ import { confirmCheckoutSession } from '../../../../lib/payment.requests'
 
 const cardRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }
 
-const formatCurrency = (amount, currency = 'USD') => {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 2,
-    }).format(amount || 0)
-  } catch {
-    return `USD ${Number(amount || 0).toFixed(2)}`
-  }
-}
+const formatCurrency = (amount) =>
+  `KSh ${new Intl.NumberFormat('en-KE', {
+    maximumFractionDigits: 2,
+  }).format(amount || 0)}`
 
 const PaymentSuccess = () => {
   const [searchParams] = useSearchParams()

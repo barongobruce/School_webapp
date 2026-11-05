@@ -4,7 +4,7 @@ import Button from '../../../../../components/Button'
 import { checkoutPayment } from '../../../../../lib/payment.requests'
 
 const formatCurrency = (amount) =>
-  `USD ${new Intl.NumberFormat('en-US', {
+  `KSh ${new Intl.NumberFormat('en-KE', {
     maximumFractionDigits: 0,
   }).format(amount || 0)}`
 

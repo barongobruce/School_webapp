@@ -315,6 +315,16 @@ const checkoutPayment = async (req, res, next) => {
                 .json({ message: 'This invoice has been cancelled' });
         }
 
+        if (
+            payment.$isDefault?.('currency') ||
+            String(payment.currency || '').toUpperCase() !== 'KES'
+        ) {
+            return res.status(409).json({
+                message:
+                    'This older invoice must be cancelled and reissued in Kenyan shillings before it can be paid.',
+            });
+        }
+
         payment = await syncPaymentWithStripe(payment);
 
         if (payment.status === 'paid') {

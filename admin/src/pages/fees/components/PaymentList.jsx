@@ -18,7 +18,7 @@ const viewToggleBtn =
 const cardRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }
 
 const formatCurrency = (amount) =>
-  `USD ${new Intl.NumberFormat('en-US', {
+  `KSh ${new Intl.NumberFormat('en-KE', {
     maximumFractionDigits: 0,
   }).format(amount || 0)}`
 

@@ -9,11 +9,9 @@ import {
 import Button from '../../../../../components/Button'
 
 const formatFees = (amount) =>
-  new Intl.NumberFormat('en-UG', {
-    style: 'currency',
-    currency: 'GHS',
+  `KSh ${new Intl.NumberFormat('en-KE', {
     maximumFractionDigits: 0,
-  }).format(amount)
+  }).format(amount)}`
 
 const formatDate = (date) =>
   new Date(date).toLocaleDateString('en-GB', {

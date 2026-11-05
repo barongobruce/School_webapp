@@ -67,11 +67,9 @@ const Section = ({ title, description, children }) => (
 const formatAmount = (value) => {
   const amount = Number(value)
   if (!Number.isFinite(amount) || amount <= 0) return null
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
+  return `KSh ${new Intl.NumberFormat('en-KE', {
     maximumFractionDigits: 0,
-  }).format(amount)
+  }).format(amount)}`
 }
 
 const mapStudent = (student) => {
@@ -215,7 +213,7 @@ const CreateInvoice = ({ onSuccess } = {}) => {
         title: form.title.trim(),
         feeType: form.feeType,
         amount,
-        currency: 'USD',
+        currency: 'KES',
         term: form.term,
         academicYear: form.academicYear.trim(),
         dueDate: form.dueDate,
@@ -427,7 +425,7 @@ const CreateInvoice = ({ onSuccess } = {}) => {
       </Section>
 
       <Section title='Billing'>
-        <Field label='Amount (USD)' id='create-invoice-amount' required>
+        <Field label='Amount (KSh)' id='create-invoice-amount' required>
           <input
             id='create-invoice-amount'
             name='amount'

@@ -9,17 +9,10 @@ const {
     paymentPopulate,
 } = require('./payment.helpers.js');
 
-const formatMoney = (amount, currency = 'USD') => {
-    try {
-        return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: (currency || 'USD').toUpperCase(),
-            maximumFractionDigits: 2,
-        }).format(Number(amount) || 0);
-    } catch {
-        return `${currency} ${Number(amount) || 0}`;
-    }
-};
+const formatMoney = (amount) =>
+    `KSh ${new Intl.NumberFormat('en-KE', {
+        maximumFractionDigits: 2,
+    }).format(Number(amount) || 0)}`;
 
 const formatDateLabel = (date) => {
     if (!date) return '';
@@ -75,7 +68,6 @@ const sendPaymentReceiptEmail = async (paymentInput) => {
             feeType: PURPOSE_LABELS[payment.purpose] || payment.purpose,
             amountLabel: formatMoney(
                 payment.amountPaid || payment.amount,
-                payment.currency,
             ),
             paidDateLabel: formatDateLabel(payment.paidDate || new Date()),
             receiptNumber:

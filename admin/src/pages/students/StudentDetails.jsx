@@ -15,11 +15,9 @@ import StudentDetailsSkeleton from './components/StudentDetailsSkeleton'
 import RelatedComplaints from '../../components/RelatedComplaints'
 
 const formatFees = (amount) =>
-  new Intl.NumberFormat('en-UG', {
-    style: 'currency',
-    currency: 'GHS',
+  `KSh ${new Intl.NumberFormat('en-KE', {
     maximumFractionDigits: 0,
-  }).format(amount)
+  }).format(amount)}`
 
 const formatDate = (date) => {
   if (!date) return '—'

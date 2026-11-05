@@ -17,11 +17,9 @@ import RelatedComplaints from '../../../../components/RelatedComplaints'
 import AttendanceDonut from '../attendance/components/AttendanceDonut'
 
 const formatFees = (amount) =>
-  new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
+  `KSh ${new Intl.NumberFormat('en-KE', {
     maximumFractionDigits: 0,
-  }).format(amount || 0)
+  }).format(amount || 0)}`
 
 const formatDate = (date) => {
   if (!date) return '—'

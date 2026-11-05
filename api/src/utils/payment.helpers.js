@@ -66,7 +66,7 @@ const resolvePurpose = (feeTypeOrPurpose) => {
 };
 
 /**
- * Convert major currency units (e.g. 1500.00 GHS) to Stripe's smallest unit.
+ * Convert major currency units (e.g. KSh 1500.00) to Stripe's smallest unit.
  */
 const toStripeAmount = (amount) => Math.round(Number(amount) * 100);
 
@@ -108,7 +108,7 @@ const serializePayment = (payment) => {
         amount,
         amountPaid,
         balance,
-        currency: (payment.currency || 'USD').toUpperCase(),
+        currency: 'KES',
         method: payment.method || 'stripe',
         paymentMethod: METHOD_LABELS[payment.method] || payment.method || null,
         status,

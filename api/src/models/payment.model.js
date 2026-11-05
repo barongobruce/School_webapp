@@ -70,7 +70,7 @@ const paymentSchema = new Schema(
             type: String,
             trim: true,
             uppercase: true,
-            default: 'USD',
+            default: 'KES',
         },
         method: {
             type: String,

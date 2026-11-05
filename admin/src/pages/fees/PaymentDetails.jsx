@@ -23,19 +23,10 @@ import useModal from '../../hooks/useModal'
 import Button from '../../components/Button'
 import EditPayment from './components/EditPayment'
 
-const formatCurrency = (amount, currency = 'USD') => {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount || 0)
-  } catch {
-    return `USD ${new Intl.NumberFormat('en-US', {
-      maximumFractionDigits: 0,
-    }).format(amount || 0)}`
-  }
-}
+const formatCurrency = (amount) =>
+  `KSh ${new Intl.NumberFormat('en-KE', {
+    maximumFractionDigits: 0,
+  }).format(amount || 0)}`
 
 const formatDate = (date) => {
   if (!date) return '—'
@@ -358,7 +349,7 @@ const PaymentDetails = () => {
         <div className='mt-3 flex flex-wrap gap-2'>
           <span className={metaChipClass} style={chipRadius}>
             <Wallet className='size-3' strokeWidth={2} />
-            {formatCurrency(payment.amount, payment.currency)}
+            {formatCurrency(payment.amount)}
           </span>
           <span className={metaChipClass} style={chipRadius}>
             <Calendar className='size-3' strokeWidth={2} />
@@ -382,18 +373,18 @@ const PaymentDetails = () => {
       <div className='mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3'>
         <StatCard
           label='Total amount'
-          value={formatCurrency(payment.amount, payment.currency)}
+          value={formatCurrency(payment.amount)}
         />
         <StatCard
           label='Amount paid'
-          value={formatCurrency(payment.amountPaid, payment.currency)}
+          value={formatCurrency(payment.amountPaid)}
           valueClassName='text-emerald-600 dark:text-emerald-400'
         />
         <StatCard
           label='Balance'
           value={
             payment.balance > 0
-              ? formatCurrency(payment.balance, payment.currency)
+              ? formatCurrency(payment.balance)
               : 'Settled'
           }
           valueClassName={
@@ -428,8 +419,8 @@ const PaymentDetails = () => {
           />
         </div>
         <p className='mt-2 text-[11px] text-gray-500 tabular-nums dark:text-gray-400'>
-          {formatCurrency(payment.amountPaid, payment.currency)} of{' '}
-          {formatCurrency(payment.amount, payment.currency)} paid
+          {formatCurrency(payment.amountPaid)} of{' '}
+          {formatCurrency(payment.amount)} paid
         </p>
       </div>
 

@@ -52,7 +52,7 @@ const createAndFinalizeInvoice = async ({
     payment,
     studentName,
 }) => {
-    const currency = (payment.currency || 'USD').toLowerCase();
+    const currency = (payment.currency || 'KES').toLowerCase();
     const unitAmount = toStripeAmount(payment.amount);
 
     if (!Number.isFinite(unitAmount) || unitAmount < 1) {
@@ -127,7 +127,7 @@ const retrieveInvoice = async (stripeInvoiceId) => {
  * The existing Stripe Invoice stays for records; we settle it out-of-band after pay.
  */
 const createCheckoutSession = async ({ payment, customerId, studentName }) => {
-    const currency = (payment.currency || 'USD').toLowerCase();
+    const currency = (payment.currency || 'KES').toLowerCase();
     const unitAmount = toStripeAmount(payment.amount);
 
     if (!Number.isFinite(unitAmount) || unitAmount < 1) {

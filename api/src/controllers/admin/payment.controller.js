@@ -13,17 +13,10 @@ const {
     personName,
 } = require('../../utils/payment.helpers.js');
 
-const formatMoney = (amount, currency = 'USD') => {
-    try {
-        return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: (currency || 'USD').toUpperCase(),
-            maximumFractionDigits: 2,
-        }).format(Number(amount) || 0);
-    } catch {
-        return `${currency} ${Number(amount) || 0}`;
-    }
-};
+const formatMoney = (amount) =>
+    `KSh ${new Intl.NumberFormat('en-KE', {
+        maximumFractionDigits: 2,
+    }).format(Number(amount) || 0)}`;
 
 const formatDateLabel = (date) => {
     if (!date) return '';
@@ -84,7 +77,7 @@ const sendInvoiceEmail = async (payment) => {
         studentName,
         title: payment.title,
         feeType: PURPOSE_LABELS[payment.purpose] || payment.purpose,
-        amountLabel: formatMoney(payment.amount, payment.currency),
+        amountLabel: formatMoney(payment.amount),
         dueDateLabel: formatDateLabel(payment.dueDate),
         payUrl,
         dashboardUrl,
@@ -109,7 +102,6 @@ const createInvoice = async (req, res, next) => {
             purpose,
             description,
             amount,
-            currency,
             term,
             academicYear,
             dueDate,
@@ -173,7 +165,7 @@ const createInvoice = async (req, res, next) => {
             description: description?.trim() || notes?.trim() || '',
             amount: amountNumber,
             amountPaid: 0,
-            currency: (currency || 'USD').toUpperCase(),
+            currency: 'KES',
             method: 'stripe',
             status: 'pending',
             term: term?.trim() || '',
@@ -419,6 +411,17 @@ const cancelPayment = async (req, res, next) => {
 const resendInvoice = async (req, res, next) => {
     try {
         let payment = await loadPayment(req.params.id);
+
+        if (
+            payment.$isDefault?.('currency') ||
+            String(payment.currency || '').toUpperCase() !== 'KES'
+        ) {
+            return res.status(409).json({
+                message:
+                    'This older invoice must be cancelled and reissued in Kenyan shillings before it can be resent.',
+            });
+        }
+
         payment = await syncPaymentWithStripe(payment);
 
         if (payment.status === 'paid') {
