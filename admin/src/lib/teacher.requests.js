@@ -12,7 +12,7 @@ export const getTeachers = async (search = '') => {
       teachers: normalizeTeachers(data.teachers || []),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -25,7 +25,7 @@ export const getTeacherById = async (id) => {
       teacher: normalizeTeacher(data.teacher),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -38,7 +38,7 @@ export const addTeacher = async (formData) => {
       teacher: normalizeTeacher(data.teacher),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -51,7 +51,7 @@ export const updateTeacher = async (id, formData) => {
       teacher: normalizeTeacher(data.teacher),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -66,6 +66,6 @@ export const setTeacherStatus = async (id, isActive) => {
       teacher: normalizeTeacher(data.teacher),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

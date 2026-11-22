@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, Search, Signal } from 'lucide-react'
 import Button from '../../../components/Button'
 

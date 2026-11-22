@@ -5,7 +5,7 @@ const { uploadFiles, deleteFromCloudinaryMany } = require('../../middleware/mult
 const ENV = require('../../config/env.js');
 const mongoose = require('mongoose');
 
-const loadSharedActiveCourses = () => CourseModel.find({ courseStatus: 'Active' })
+const loadSharedActiveCourses = () => CourseModel.find({})
     .select('_id courseName courseCode courseType courseStatus courseDescription')
     .sort({ courseName: 1 })
     .lean();
@@ -48,7 +48,7 @@ const addClass = async (req, res, next) => {
 
         // Every active school course is shared by every class. Keep the
         // existing Class.courses field populated for older screens and APIs.
-        const selectedCourses = await CourseModel.find({ courseStatus: 'Active' })
+        const selectedCourses = await CourseModel.find({})
             .select('_id');
 
         const uploaded = await uploadFiles(req.files, 'classes');

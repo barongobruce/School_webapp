@@ -16,7 +16,7 @@ export const getGuardians = async ({ search = '', isActive } = {}) => {
       guardians: normalizeGuardians(data.guardians || []),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -29,7 +29,7 @@ export const getGuardianById = async (id) => {
       guardian: normalizeGuardian(data.guardian),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -42,7 +42,7 @@ export const addGuardian = async (formData) => {
       guardian: normalizeGuardian(data.guardian),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -55,7 +55,7 @@ export const updateGuardian = async (id, formData) => {
       guardian: normalizeGuardian(data.guardian),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -70,6 +70,6 @@ export const setGuardianStatus = async (id, isActive) => {
       guardian: normalizeGuardian(data.guardian),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

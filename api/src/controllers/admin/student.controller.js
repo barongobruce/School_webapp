@@ -22,6 +22,7 @@ const {
     normalizeGender,
     emailTaken,
     findUserIds,
+    countUsers,
     populateUser,
 } = require('../../utils/userHelpers.js');
 
@@ -612,7 +613,17 @@ const addStudent = async (req, res, next) => {
 const getStudents = async (req, res, next) => {
     try {
         const { search, isActive } = req.query;
-        const userIds = await findUserIds({ role: 'student', search, isActive });
+        const paginationRequested = req.query.page !== undefined || req.query.perPage !== undefined;
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const perPage = Math.min(100, Math.max(1, Number.parseInt(req.query.perPage, 10) || 50));
+        const userFilter = { role: 'student', search, isActive };
+        const [userIds, totalCount] = await Promise.all([
+            findUserIds({
+                ...userFilter,
+                ...(paginationRequested ? { skip: (page - 1) * perPage, limit: perPage } : {}),
+            }),
+            paginationRequested ? countUsers(userFilter) : Promise.resolve(null),
+        ]);
 
         const students = await StudentModel.find({ user: { $in: userIds } })
             .select('-assignments -announcements -events -resources -exams -quizzes')
@@ -621,8 +632,9 @@ const getStudents = async (req, res, next) => {
             .lean();
 
         res.json({
-            count: students.length,
+            count: paginationRequested ? totalCount : students.length,
             students,
+            ...(paginationRequested ? { page, perPage, totalPages: Math.ceil(totalCount / perPage) } : {}),
         });
     } catch (error) {
         next(error);

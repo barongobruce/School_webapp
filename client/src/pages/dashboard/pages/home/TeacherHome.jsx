@@ -1,4 +1,3 @@
-import React from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -10,7 +9,6 @@ import {
 } from 'lucide-react'
 import Button from '../../../../components/Button'
 import AttendanceDonut from '../attendance/components/AttendanceDonut'
-import TeacherTimetableManager from './TeacherTimetableManager'
 
 const cardRadius = { borderRadius: '1.6rem 0.45rem 1.6rem 0.45rem' }
 const softRadius = { borderRadius: '0.95rem 0.3rem 0.95rem 0.3rem' }
@@ -230,19 +228,16 @@ const TeacherHome = ({ data }) => {
         />
       </div>
 
-      <div className='grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]'>
-        <TeacherTimetableManager classes={classes} />
-        <SectionCard
-          title='Attendance'
-          actionLabel='Full record'
-          actionTo='/dashboard/attendance'
-        >
-          <AttendanceDonut
-            summary={attendanceSummary}
-            emptyLabel='Marked attendance for your lessons will show up here.'
-          />
-        </SectionCard>
-      </div>
+      <SectionCard
+        title='Attendance'
+        actionLabel='Full record'
+        actionTo='/dashboard/attendance'
+      >
+        <AttendanceDonut
+          summary={attendanceSummary}
+          emptyLabel='Marked attendance for your lessons will show up here.'
+        />
+      </SectionCard>
 
       {(data.needsAttendance || []).length > 0 ? (
         <SectionCard

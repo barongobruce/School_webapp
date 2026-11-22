@@ -1,4 +1,3 @@
-import React from 'react'
 import { cn } from '../lib/utils'
 
 const triggerRadius = { borderRadius: '1.1rem 0.35rem 1.1rem 0.35rem' }

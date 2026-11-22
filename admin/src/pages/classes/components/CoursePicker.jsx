@@ -1,4 +1,3 @@
-import React from 'react'
 import { BookOpen, Sparkles } from 'lucide-react'
 
 const panelRadius = { borderRadius: '1.35rem 0.45rem 1.35rem 0.45rem' }

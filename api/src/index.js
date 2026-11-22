@@ -8,7 +8,11 @@ const {notFound, errorHandler} = require('./middleware/error.middleware.js');
 const adminRoutes = require('./routes/admin.route.js');
 const userRoutes = require('./routes/user.route.js');
 const teacherRoutes = require('./routes/teacher.route.js');
+const cboLabAdminRoutes = require('./routes/cboLabAdmin.route.js');
+const cboLabUserRoutes = require('./routes/cboLabUser.route.js');
+const { startCboLabExpiryCleanup } = require('./services/cboLabExpiryCleanup.js');
 const mountWebhooks = require('./webhooks');
+const libraryRoutes = require('./routes/library.route.js');
 const app = express();
 
 app.use(cors({
@@ -40,6 +44,9 @@ app.use('/api/health', (req, res) => {
 app.use('/api/admin', adminRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/teacher', teacherRoutes);
+app.use('/api/admin/cbo-labs', cboLabAdminRoutes);
+app.use('/api/user/cbo-labs', cboLabUserRoutes);
+app.use('/api/library', libraryRoutes);
 
 
 
@@ -58,6 +65,7 @@ const startServer = async () => {
             console.log('✅ Connected to MONGODB');
             // create default admin if not exists
             await seedAdmin();
+            await startCboLabExpiryCleanup();
             // start server
             app.listen(ENV.PORT, () => {
                 console.log(`Server is running on port ${ENV.PORT}`);

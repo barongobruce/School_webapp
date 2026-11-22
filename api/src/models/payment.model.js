@@ -115,6 +115,8 @@ const paymentSchema = new Schema(
 );
 
 paymentSchema.index({ createdAt: -1 });
+paymentSchema.index({ isActive: 1, createdAt: -1, _id: -1 });
+paymentSchema.index({ isActive: 1, status: 1, dueDate: 1 });
 paymentSchema.index({ student: 1, status: 1 });
 paymentSchema.index({ guardian: 1, status: 1 });
 

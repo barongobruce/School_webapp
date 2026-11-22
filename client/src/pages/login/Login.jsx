@@ -20,7 +20,7 @@ const Login = () => {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const location = useLocation()
-  const from = location.state?.from?.pathname || '/dashboard'
+  const from = location.state?.from?.pathname
   const [form, setForm] = useState({ email: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -50,7 +50,7 @@ const Login = () => {
       })
       setToken(data.token)
       dispatch(setUser(data.user))
-      navigate(from, { replace: true })
+      navigate(from || (data.user?.role === 'librarian' ? '/dashboard/library' : '/dashboard'), { replace: true })
     } catch (err) {
       setError(err.message || 'Sign in failed. Please try again.')
     } finally {

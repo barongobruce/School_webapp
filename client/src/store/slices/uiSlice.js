@@ -1,13 +1,14 @@
 import { createSlice } from '@reduxjs/toolkit'
 
-/** @typedef {'student' | 'parent' | 'guardian' | 'teacher'} UserRole */
+/** @typedef {'student' | 'parent' | 'guardian' | 'teacher' | 'librarian'} UserRole */
 
-/** @type {Readonly<{ STUDENT: 'student'; PARENT: 'parent'; GUARDIAN: 'guardian'; TEACHER: 'teacher' }>} */
+/** @type {Readonly<{ STUDENT: 'student'; PARENT: 'parent'; GUARDIAN: 'guardian'; TEACHER: 'teacher'; LIBRARIAN: 'librarian' }>} */
 export const USER_ROLES = Object.freeze({
   STUDENT: 'student',
   PARENT: 'parent',
   GUARDIAN: 'guardian',
   TEACHER: 'teacher',
+  LIBRARIAN: 'librarian',
 })
 
 /** @type {readonly UserRole[]} */

@@ -1,4 +1,3 @@
-import React from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -12,7 +11,6 @@ import {
   Users,
 } from 'lucide-react'
 import Button from '../../../../components/Button'
-import PublishedTimetable from './PublishedTimetable'
 
 const cardRadius = { borderRadius: '1.6rem 0.45rem 1.6rem 0.45rem' }
 const softRadius = { borderRadius: '0.95rem 0.3rem 0.95rem 0.3rem' }
@@ -247,12 +245,7 @@ const GuardianHome = ({ data }) => {
         />
       </div>
 
-      <div className='grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]'>
-        <PublishedTimetable
-          title='Timetable'
-          showMeta={wards.length > 1}
-        />
-
+      <div className='grid gap-4'>
         <SectionCard
           title='Announcements'
           actionLabel='View all'

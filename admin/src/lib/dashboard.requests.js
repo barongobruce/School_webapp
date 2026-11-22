@@ -5,6 +5,6 @@ export const getAdminDashboard = async () => {
     const { data } = await api.get('/api/admin/dashboard')
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

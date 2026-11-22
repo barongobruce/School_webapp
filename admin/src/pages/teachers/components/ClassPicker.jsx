@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { School, Sparkles, X } from 'lucide-react'
 import Select from '../../../components/Select'
 

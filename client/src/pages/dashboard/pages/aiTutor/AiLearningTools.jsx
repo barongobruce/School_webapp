@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { BookOpen, CheckCircle2, CircleHelp, RotateCcw, Sparkles } from 'lucide-react'
 import { api, getErrorMessage } from '../../../../lib/api'
@@ -64,24 +64,20 @@ const AiLearningTools = ({ tool, language }) => {
   const [isScoring, setIsScoring] = useState(false)
   const [error, setError] = useState('')
 
-  const loadSavedActivities = useCallback(async () => {
-    try {
-      const { data } = await api.get(`/api/user/ai/tools/${tool}`)
-      setSavedActivities(data.activities || [])
-    } catch (requestError) {
-      setError(getErrorMessage(requestError))
-    }
-  }, [tool])
-
   useEffect(() => {
-    setResult(null)
-    setActivityId('')
-    setScoreResult(null)
-    setSelectedAnswers({})
-    setIsSubmitted(false)
-    setError('')
+    let isCurrent = true
+    const loadSavedActivities = async () => {
+      try {
+        const { data } = await api.get(`/api/user/ai/tools/${tool}`)
+        if (isCurrent) setSavedActivities(data.activities || [])
+      } catch (requestError) {
+        if (isCurrent) setError(getErrorMessage(requestError))
+      }
+    }
+
     loadSavedActivities()
-  }, [tool, loadSavedActivities])
+    return () => { isCurrent = false }
+  }, [tool])
 
   const openSavedActivity = async (id) => {
     if (!id) return
@@ -166,14 +162,14 @@ const AiLearningTools = ({ tool, language }) => {
   }
 
   return (
-    <div className='min-h-0 flex-1 overflow-y-auto bg-slate-50 px-4 py-6 dark:bg-[#081120] sm:px-8'>
-      <div className='mx-auto max-w-4xl space-y-5'>
+    <div className='min-h-0 flex-1 overflow-y-auto bg-surface-2/60 px-3 py-4 dark:bg-[#060d1a] sm:px-6 sm:py-5'>
+      <div className='mx-auto max-w-5xl space-y-4 sm:space-y-5'>
         <div>
           <h2 className='text-lg font-bold text-slate-900 dark:text-white'>{details.title}</h2>
           <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>{details.description}</p>
         </div>
 
-        <form onSubmit={generate} className='grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#0c1528] sm:grid-cols-2 sm:p-5'>
+        <form onSubmit={generate} className='grid gap-4 rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-slate-200/80 bg-white p-4 shadow-[var(--shadow-soft)] dark:border-white/10 dark:bg-[#0c1528] sm:grid-cols-2 sm:p-5'>
           <label className='flex flex-col gap-2 text-sm font-medium text-slate-700 dark:text-slate-200 sm:col-span-2'>
             {details.topicLabel}
             <input
@@ -182,7 +178,7 @@ const AiLearningTools = ({ tool, language }) => {
               maxLength={160}
               required
               placeholder={tool === 'study-plan' ? 'For example: fractions or Biology' : 'For example: fractions, plants, or the solar system'}
-              className='rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900'
+              className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900'
             />
           </label>
 
@@ -194,7 +190,7 @@ const AiLearningTools = ({ tool, language }) => {
                 onChange={(event) => setTargetGrade(event.target.value)}
                 maxLength={50}
                 placeholder='For example: Grade 7'
-                className='rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900'
+                className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900'
               />
             </label>
           )}
@@ -205,7 +201,7 @@ const AiLearningTools = ({ tool, language }) => {
               <select
                 value={difficulty}
                 onChange={(event) => setDifficulty(event.target.value)}
-                className='rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31] dark:text-white'
+                className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31] dark:text-white'
               >
                 {['Easy', 'Medium', 'Hard'].map((level) => <option key={level}>{level}</option>)}
               </select>
@@ -216,7 +212,7 @@ const AiLearningTools = ({ tool, language }) => {
             <button
               type='submit'
               disabled={!topic.trim() || isGenerating}
-              className='inline-flex h-11 items-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50'
+              className='inline-flex h-11 items-center gap-2 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50'
             >
               <Sparkles className='size-4' aria-hidden='true' />
               {isGenerating ? 'Preparing…' : details.button}
@@ -230,7 +226,7 @@ const AiLearningTools = ({ tool, language }) => {
             <select
               value={activityId}
               onChange={(event) => openSavedActivity(event.target.value)}
-              className='rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal dark:border-white/15 dark:bg-[#101c31] dark:text-white'
+              className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal dark:border-white/15 dark:bg-[#101c31] dark:text-white'
             >
               <option value=''>Choose a saved item…</option>
               {savedActivities.map((activity) => {
@@ -245,12 +241,12 @@ const AiLearningTools = ({ tool, language }) => {
         )}
 
         {isGenerating && <p className='text-sm text-slate-500 dark:text-slate-400' role='status'>AI Tutor is preparing this for you…</p>}
-        {error && <p className='rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300' role='alert'>{error}</p>}
+        {error && <p className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300' role='alert'>{error}</p>}
 
         {tool === 'quiz' && quizQuestions.length > 0 && (
           <div className='space-y-4'>
             {quizQuestions.map((item, index) => (
-              <fieldset key={`${index}-${item.question}`} className='rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#0c1528] sm:p-5'>
+              <fieldset key={`${index}-${item.question}`} className='rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-slate-200/80 bg-white p-4 shadow-[var(--shadow-soft)] dark:border-white/10 dark:bg-[#0c1528] sm:p-5'>
                 <legend className='px-1 text-sm font-semibold text-slate-900 dark:text-white'>{index + 1}. {item.question}</legend>
                 <div className='mt-3 space-y-2'>
                   {(item.options || []).map((option) => {
@@ -258,7 +254,7 @@ const AiLearningTools = ({ tool, language }) => {
                     const isCorrect = isSubmitted && option === correctAnswer
                     const isWrongChoice = isSubmitted && selectedAnswers[index] === option && !isCorrect
                     return (
-                      <label key={option} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm ${isCorrect ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950/30 dark:text-green-200' : isWrongChoice ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200' : 'border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-200'}`}>
+                      <label key={option} className={`flex cursor-pointer items-center gap-3 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border px-3 py-2.5 text-sm ${isCorrect ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950/30 dark:text-green-200' : isWrongChoice ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200' : 'border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-200'}`}>
                         <input
                           type='radio'
                           name={`quiz-question-${index}`}
@@ -280,19 +276,18 @@ const AiLearningTools = ({ tool, language }) => {
               </fieldset>
             ))}
             {isSubmitted ? (
-              <div className='flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-blue-50 p-4 dark:bg-blue-950/30'>
+              <div className='flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem_0.5rem_1.5rem_0.5rem] bg-blue-50 p-4 dark:bg-blue-950/30'>
                 <p className='font-semibold text-blue-900 dark:text-blue-100'>Your score: {scoreResult?.correct ?? score} out of {scoreResult?.total ?? quizQuestions.length}{scoreResult ? ` (${scoreResult.percentage}%)` : ''}</p>
-                <button type='button' onClick={() => { setIsSubmitted(false); setScoreResult(null); setSelectedAnswers({}) }} className='inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100 dark:text-blue-200 dark:hover:bg-blue-900/50'>
+              <button type='button' onClick={() => { setIsSubmitted(false); setScoreResult(null); setSelectedAnswers({}) }} className='inline-flex items-center gap-2 rounded-[0.95rem_0.3rem_0.95rem_0.3rem] px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100 dark:text-blue-200 dark:hover:bg-blue-900/50'>
                   <RotateCcw className='size-4' aria-hidden='true' /> Try again
                 </button>
               </div>
             ) : (
               <button
                 type='button'
-                disabled={Object.keys(selectedAnswers).length !== quizQuestions.length}
+                disabled={Object.keys(selectedAnswers).length !== quizQuestions.length || isScoring}
                 onClick={checkAnswers}
-                disabled={isScoring}
-                className='rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50'
+                className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50'
               >
                 {isScoring ? 'Saving score…' : 'Check my answers'}
               </button>
@@ -307,7 +302,7 @@ const AiLearningTools = ({ tool, language }) => {
                 type='button'
                 key={`${index}-${card.question}`}
                 onClick={() => setRevealedCards((current) => ({ ...current, [index]: !current[index] }))}
-                className='min-h-40 rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-white/10 dark:bg-[#0c1528] dark:hover:border-blue-800'
+                className='min-h-40 rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-slate-200/80 bg-white p-5 text-left shadow-[var(--shadow-soft)] transition hover:border-blue-300 hover:shadow-[var(--shadow-lift)] dark:border-white/10 dark:bg-[#0c1528] dark:hover:border-blue-800'
                 aria-expanded={Boolean(revealedCards[index])}
               >
                 <span className='text-xs font-semibold tracking-wide text-blue-600 uppercase'>Card {index + 1} · {revealedCards[index] ? 'Answer' : 'Question'}</span>
@@ -319,22 +314,22 @@ const AiLearningTools = ({ tool, language }) => {
         )}
 
         {(tool === 'lesson' || tool === 'study-plan') && typeof result === 'string' && (
-          <article className='rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0c1528] sm:p-7'>
+          <article className='rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-slate-200/80 bg-white p-5 shadow-[var(--shadow-soft)] dark:border-white/10 dark:bg-[#0c1528] sm:p-7'>
             <TextResult text={result} />
           </article>
         )}
 
         {tool === 'quiz' && result && !quizQuestions.length && (
-          <p className='rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100'>The quiz could not be displayed. Please create it again.</p>
+          <p className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100'>The quiz could not be displayed. Please create it again.</p>
         )}
         {tool === 'flashcards' && result && !flashcards.length && (
-          <p className='rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100'>The flashcards could not be displayed. Please create them again.</p>
+          <p className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100'>The flashcards could not be displayed. Please create them again.</p>
         )}
         {(tool === 'lesson' || tool === 'study-plan') && result && typeof result !== 'string' && (
-          <div className='rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100'>The result could not be displayed. Please generate it again.</div>
+          <div className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100'>The result could not be displayed. Please generate it again.</div>
         )}
         {!result && !isGenerating && !error && (
-          <div className='flex items-center gap-2 rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-white/15 dark:text-slate-400'>
+          <div className='flex items-center gap-2 rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-dashed border-slate-300 bg-white/70 p-4 text-sm text-slate-500 dark:border-white/15 dark:bg-[#0c1528]/70 dark:text-slate-400'>
             {tool === 'quiz' ? <CircleHelp className='size-4' aria-hidden='true' /> : <BookOpen className='size-4' aria-hidden='true' />}
             Your generated {tool === 'study-plan' ? 'study plan' : tool} will appear here.
           </div>

@@ -84,8 +84,9 @@ const resolveCourseForClass = async (courseId, classItem, teacherId) => {
     const teachesCourse = (course.courseTeachers || []).some(
         (id) => String(id) === String(teacherId)
     );
+    const isClassTeacher = String(classItem.classTeacher || '') === String(teacherId);
 
-    if (!belongsToClass && !teachesCourse) {
+    if (!belongsToClass && !teachesCourse && !isClassTeacher) {
         const error = new Error(
             'This course is not available for the selected class.'
         );

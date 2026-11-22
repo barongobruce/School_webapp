@@ -148,7 +148,7 @@ export const getComplaints = async () => {
       complaints: normalizeComplaints(data.complaints || []),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -160,6 +160,6 @@ export const getComplaintById = async (id) => {
       complaint: normalizeComplaint(data.complaint),
     }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

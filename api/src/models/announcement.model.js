@@ -9,6 +9,7 @@ const announcementSchema = new Schema({
     targetAudience: [{type: String, enum: ['all', 'students', 'teachers', 'guardians', 'other']}],
 }, {timestamps: true});
 
+announcementSchema.index({ createdAt: -1 });
 
 const AnnouncementModel = model('Announcement', announcementSchema);
 module.exports = AnnouncementModel;

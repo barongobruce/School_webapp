@@ -34,5 +34,7 @@ const teacherSchema = new Schema(
     { timestamps: true }
 );
 
+teacherSchema.index({ createdAt: -1 });
+
 const TeacherModel = model('Teacher', teacherSchema);
 module.exports = TeacherModel;

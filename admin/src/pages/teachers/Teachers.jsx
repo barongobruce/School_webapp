@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import SearchTeacher from './components/SearchTeacher'
 import TeacherList from './components/TeacherList'
 

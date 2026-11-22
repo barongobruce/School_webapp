@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   Banknote,
@@ -57,6 +57,11 @@ const PaymentList = ({
 }) => {
   const [view, setView] = useState('grid')
   const [payments, setPayments] = useState([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [pageState, setPageState] = useState({ key: '', page: 1 })
+  const perPage = 30
+  const listKey = `${query}\u0000${statusFilter}\u0000${feeTypeFilter}`
+  const page = pageState.key === listKey ? pageState.page : 1
   const [stats, setStats] = useState({
     totalCollected: 0,
     outstanding: 0,
@@ -74,8 +79,11 @@ const PaymentList = ({
         search: query,
         status: statusFilter,
         feeType: feeTypeFilter,
+        page,
+        perPage,
       })
       setPayments(data.payments || [])
+      setTotalCount(data.count ?? data.payments?.length ?? 0)
       setStats(
         data.stats || {
           totalCollected: 0,
@@ -90,7 +98,7 @@ const PaymentList = ({
     } finally {
       setIsLoading(false)
     }
-  }, [query, statusFilter, feeTypeFilter])
+  }, [query, statusFilter, feeTypeFilter, page])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -134,7 +142,8 @@ const PaymentList = ({
         <p className='text-[13px] text-gray-500 dark:text-gray-400'>
           Showing{' '}
           <span className='font-semibold text-gray-800 dark:text-gray-200'>
-            {filtered.length}
+            {totalCount === 0 ? 0 : (page - 1) * perPage + 1}–
+            {Math.min(page * perPage, totalCount)} of {totalCount}
           </span>{' '}
           {filtered.length === 1 ? 'payment' : 'payments'}
           {query ? (
@@ -249,6 +258,16 @@ const PaymentList = ({
           ))}
         </ul>
       )}
+
+      {totalCount > perPage ? (
+        <div className='mt-4 flex items-center justify-between gap-3 text-[13px] text-gray-500 dark:text-gray-400'>
+          <span>Page {page} of {Math.ceil(totalCount / perPage)}</span>
+          <div className='flex gap-2'>
+            <button type='button' disabled={page <= 1 || isLoading} onClick={() => setPageState({ key: listKey, page: Math.max(1, page - 1) })} className='rounded-lg border border-gray-200 px-3 py-2 disabled:opacity-40 dark:border-white/10'>Previous</button>
+            <button type='button' disabled={page >= Math.ceil(totalCount / perPage) || isLoading} onClick={() => setPageState({ key: listKey, page: page + 1 })} className='rounded-lg border border-gray-200 px-3 py-2 disabled:opacity-40 dark:border-white/10'>Next</button>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

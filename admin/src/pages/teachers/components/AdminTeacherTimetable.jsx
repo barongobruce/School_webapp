@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getAdminTimetables } from '../../../lib/timetable.requests'
 
 const box = 'border border-gray-200/70 bg-white p-5 dark:border-white/10 dark:bg-[#0c1528]'

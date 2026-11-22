@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
 import { getGuardians } from '../../../lib/guardian.requests'
 import GuardianItem from './GuardianItem'

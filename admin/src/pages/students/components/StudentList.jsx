@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
 import { getStudents } from '../../../lib/student.requests'
 import StudentItem from './StudentItem'
@@ -10,6 +10,10 @@ const viewToggleBtn =
 const StudentList = ({ refreshKey = 0, search = '' }) => {
   const [view, setView] = useState('grid')
   const [students, setStudents] = useState([])
+  const [pageState, setPageState] = useState({ search, page: 1 })
+  const page = pageState.search === search ? pageState.page : 1
+  const [totalCount, setTotalCount] = useState(0)
+  const perPage = 30
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -21,8 +25,11 @@ const StudentList = ({ refreshKey = 0, search = '' }) => {
       setError('')
 
       try {
-        const data = await getStudents({ search })
-        if (!cancelled) setStudents(data.students || [])
+        const data = await getStudents({ search, page, perPage })
+        if (!cancelled) {
+          setStudents(data.students || [])
+          setTotalCount(data.count ?? data.students?.length ?? 0)
+        }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Failed to load students.')
       } finally {
@@ -35,7 +42,7 @@ const StudentList = ({ refreshKey = 0, search = '' }) => {
     return () => {
       cancelled = true
     }
-  }, [refreshKey, search])
+  }, [refreshKey, search, page])
 
   if (loading) {
     return <StudentsSkeleton />
@@ -60,7 +67,8 @@ const StudentList = ({ refreshKey = 0, search = '' }) => {
         <p className='text-[13px] text-gray-500 dark:text-gray-400'>
           Showing{' '}
           <span className='font-semibold text-gray-800 dark:text-gray-200'>
-            {students.length}
+            {totalCount === 0 ? 0 : (page - 1) * perPage + 1}–
+            {Math.min(page * perPage, totalCount)} of {totalCount}
           </span>{' '}
           {students.length === 1 ? 'student' : 'students'}
           {search ? (
@@ -137,6 +145,16 @@ const StudentList = ({ refreshKey = 0, search = '' }) => {
           ))}
         </ul>
       )}
+
+      {totalCount > perPage ? (
+        <div className='mt-4 flex items-center justify-between gap-3 text-[13px] text-gray-500 dark:text-gray-400'>
+          <span>Page {page} of {Math.ceil(totalCount / perPage)}</span>
+          <div className='flex gap-2'>
+            <button type='button' disabled={page <= 1 || loading} onClick={() => setPageState({ search, page: Math.max(1, page - 1) })} className='rounded-lg border border-gray-200 px-3 py-2 disabled:opacity-40 dark:border-white/10'>Previous</button>
+            <button type='button' disabled={page >= Math.ceil(totalCount / perPage) || loading} onClick={() => setPageState({ search, page: page + 1 })} className='rounded-lg border border-gray-200 px-3 py-2 disabled:opacity-40 dark:border-white/10'>Next</button>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

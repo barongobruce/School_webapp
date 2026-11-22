@@ -110,6 +110,12 @@ const addCourse = async (req, res, next) => {
 
 const getCourses = async (req, res, next) => {
     try {
+        // This demo shares the complete course catalog across every class.
+        // Persist the relationship so older class screens and APIs see it too.
+        const registeredCourseIds = await CourseModel.distinct('_id');
+        if (registeredCourseIds.length) {
+            await ClassModel.updateMany({}, { $set: { courses: registeredCourseIds } });
+        }
         const { search, courseStatus, courseType } = req.query;
         const filter = {};
 

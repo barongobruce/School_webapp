@@ -1,4 +1,3 @@
-import React from 'react'
 import { useSelector } from 'react-redux'
 import { Navigate, Outlet } from 'react-router-dom'
 import { GUARDIAN_ROLES, TEACHER_ROLES } from '../dashboardNav'
@@ -35,6 +34,10 @@ export const StudentOrTeacherOnly = ({ children }) => (
 
 export const GuardianOnly = ({ children }) => (
   <RequireRole allowedRoles={GUARDIAN_ROLES}>{children}</RequireRole>
+)
+
+export const LibrarianOnly = ({ children }) => (
+  <RequireRole allowedRoles={['librarian']}>{children}</RequireRole>
 )
 
 export default RequireRole

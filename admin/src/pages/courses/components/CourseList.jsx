@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
 import { getCourses } from '../../../lib/course.requests'
 import CourseItem from './CourseItem'

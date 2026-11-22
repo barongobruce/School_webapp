@@ -7,6 +7,8 @@ export const getPayments = async ({
   purpose,
   studentId,
   guardianId,
+  page,
+  perPage,
 } = {}) => {
   try {
     const params = {}
@@ -16,6 +18,8 @@ export const getPayments = async ({
     if (purpose) params.purpose = purpose
     if (studentId) params.studentId = studentId
     if (guardianId) params.guardianId = guardianId
+    if (Number.isInteger(page)) params.page = page
+    if (Number.isInteger(perPage)) params.perPage = perPage
 
     const { data } = await api.get('/api/admin/payments', {
       params: Object.keys(params).length ? params : undefined,
@@ -23,7 +27,7 @@ export const getPayments = async ({
 
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -32,7 +36,7 @@ export const getPaymentById = async (id) => {
     const { data } = await api.get(`/api/admin/payments/${id}`)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -41,7 +45,7 @@ export const createInvoice = async (payload) => {
     const { data } = await api.post('/api/admin/payments', payload)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -50,7 +54,7 @@ export const updatePayment = async (id, payload) => {
     const { data } = await api.patch(`/api/admin/payments/${id}`, payload)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -59,7 +63,7 @@ export const cancelPayment = async (id) => {
     const { data } = await api.post(`/api/admin/payments/${id}/cancel`)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -68,6 +72,6 @@ export const resendInvoice = async (id) => {
     const { data } = await api.post(`/api/admin/payments/${id}/resend`)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

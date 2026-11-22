@@ -128,9 +128,9 @@ const getTeacherCourses = async (req, res, next) => {
             const { isAssignedClass } = require('../../utils/lessonAccess.js');
             if (!isAssignedClass(classItem, req.teacher)) return res.status(403).json({ message: 'This class is not assigned to you.' });
             const isClassTeacher = String(classItem.classTeacher || '') === String(req.teacher._id);
-            filter._id = isClassTeacher
-                ? { $in: classItem.courses || [] }
-                : { $in: await CourseModel.find({ courseStatus: 'Active', courseTeachers: req.teacher._id, $or: [{ _id: { $in: classItem.courses || [] } }, { courseClass: classItem._id }] }).distinct('_id') };
+            filter = isClassTeacher
+                ? { courseStatus: 'Active' }
+                : { courseStatus: 'Active', courseTeachers: req.teacher._id };
         } else {
             filter.courseTeachers = req.teacher._id;
         }

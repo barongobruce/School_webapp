@@ -18,7 +18,7 @@ export const getAnnouncements = async ({
     })
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -27,7 +27,7 @@ export const getAnnouncementById = async (id) => {
     const { data } = await api.get(`/api/admin/announcements/${id}`)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -36,7 +36,7 @@ export const addAnnouncement = async (announcementData) => {
     const { data } = await api.post('/api/admin/announcements', announcementData)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -48,6 +48,6 @@ export const updateAnnouncement = async (id, announcementData) => {
     )
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

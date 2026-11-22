@@ -83,6 +83,7 @@ const lessonSchema = new Schema(
 lessonSchema.index({ teacher: 1, scheduledAt: -1 });
 lessonSchema.index({ class: 1, scheduledAt: -1 });
 lessonSchema.index({ course: 1, scheduledAt: -1 });
+lessonSchema.index({ isActive: 1, scheduledAt: 1 });
 
 const LessonModel = model('Lesson', lessonSchema);
 module.exports = LessonModel;

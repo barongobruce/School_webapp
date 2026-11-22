@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import {
@@ -18,7 +18,6 @@ import { STATUS_META } from '../attendance/attendanceUtils'
 import AttendanceDonut from '../attendance/components/AttendanceDonut'
 import GuardianHome from './GuardianHome'
 import TeacherHome from './TeacherHome'
-import PublishedTimetable from './PublishedTimetable'
 
 const cardRadius = { borderRadius: '1.6rem 0.45rem 1.6rem 0.45rem' }
 const softRadius = { borderRadius: '0.95rem 0.3rem 0.95rem 0.3rem' }
@@ -263,20 +262,16 @@ const StudentHome = ({ data }) => {
         />
       </div>
 
-      <div className='grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]'>
-        <PublishedTimetable title='Timetable' />
-
-        <SectionCard
-          title='Attendance'
-          actionLabel='Full record'
-          actionTo='/dashboard/attendance'
-        >
-          <AttendanceDonut
-            summary={attendanceSummary}
-            emptyLabel='Attendance will appear here once your teachers take roll.'
-          />
-        </SectionCard>
-      </div>
+      <SectionCard
+        title='Attendance'
+        actionLabel='Full record'
+        actionTo='/dashboard/attendance'
+      >
+        <AttendanceDonut
+          summary={attendanceSummary}
+          emptyLabel='Attendance will appear here once your teachers take roll.'
+        />
+      </SectionCard>
 
       <div className='grid gap-4 xl:grid-cols-2'>
         <SectionCard

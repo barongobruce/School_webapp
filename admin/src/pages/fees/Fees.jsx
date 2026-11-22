@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import SearchPayment from './components/SearchPayment'
 import PaymentList from './components/PaymentList'
 

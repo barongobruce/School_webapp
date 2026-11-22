@@ -56,7 +56,7 @@ export const getClasses = async ({ search = '', isActive } = {}) => {
     })
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -65,7 +65,7 @@ export const getClassById = async (id) => {
     const { data } = await api.get(`/api/admin/classes/${id}`)
     return { ...data, class: normalizeClassDetails(data.class) }
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 export const addClass = async (classData) => {
@@ -73,7 +73,7 @@ export const addClass = async (classData) => {
     const { data } = await api.post('/api/admin/classes', classData)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -82,6 +82,6 @@ export const updateClass = async (id, classData) => {
     const { data } = await api.patch(`/api/admin/classes/${id}`, classData)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

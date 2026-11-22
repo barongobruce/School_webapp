@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, Plus, Search, Wallet } from 'lucide-react'
 import useModal from '../../../hooks/useModal'
 import Button from '../../../components/Button'

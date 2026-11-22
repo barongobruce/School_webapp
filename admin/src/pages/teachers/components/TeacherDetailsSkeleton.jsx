@@ -1,4 +1,3 @@
-import React from 'react'
 
 const bone = 'animate-pulse bg-gray-200 dark:bg-white/10'
 const cardRadius = { borderRadius: '1.5rem 0.5rem 1.5rem 0.5rem' }

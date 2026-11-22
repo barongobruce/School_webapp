@@ -24,7 +24,7 @@ export const loginAdmin = async ({ email, password }) => {
     const { data } = await api.post('/api/admin/login', { email, password })
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -33,7 +33,7 @@ export const getCurrentAdmin = async () => {
     const { data } = await api.get('/api/admin/me')
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -50,7 +50,7 @@ export const changeAdminPassword = async ({
     })
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }
 
@@ -61,6 +61,6 @@ export const updateAdminPhoto = async (file) => {
     const { data } = await api.patch('/api/admin/me/photo', formData)
     return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    throw new Error(getErrorMessage(error), { cause: error })
   }
 }

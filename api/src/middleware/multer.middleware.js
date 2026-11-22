@@ -277,6 +277,16 @@ const deleteFromCloudinaryMany = async (urls = []) => {
     await Promise.all(unique.map(deleteFromCloudinary));
 };
 
+const deleteFromCloudinaryManyStrict = async (urls = []) => {
+    const unique = [...new Set(urls.filter(Boolean))];
+    await Promise.all(unique.map(async (url) => {
+        const meta = getCloudinaryMeta(url);
+        if (!meta) return;
+        const result = await cloudinary.uploader.destroy(meta.publicId, { resource_type: meta.resourceType });
+        if (!['ok', 'not found'].includes(result?.result)) throw new Error(`Cloudinary deletion returned ${result?.result || 'no result'}.`);
+    }));
+};
+
 /**
  * Express middleware for admin teacher routes (POST/PUT /admin/teachers...).
  * Runs uploadTeacherFiles, returns 400 on Multer errors, otherwise next().
@@ -416,6 +426,45 @@ const handleUserPhotoUpload = (req, res, next) => {
     });
 };
 
+const cboLabUpload = lessonUpload.array('materials', 5);
+const CBO_LAB_EXTENSIONS = {
+    '.jpg': ['image/jpeg', 'image/jpg'], '.jpeg': ['image/jpeg', 'image/jpg'],
+    '.png': ['image/png'], '.webp': ['image/webp'], '.pdf': ['application/pdf'],
+    '.doc': ['application/msword'],
+    '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    '.ppt': ['application/vnd.ms-powerpoint'],
+    '.pptx': ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    '.xls': ['application/vnd.ms-excel'],
+    '.xlsx': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    '.txt': ['text/plain'],
+};
+
+const hasExpectedFileSignature = (file, extension) => {
+    const buffer = file.buffer || Buffer.alloc(0);
+    if (extension === '.jpg' || extension === '.jpeg') return buffer.length > 2 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    if (extension === '.png') return buffer.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    if (extension === '.webp') return buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WEBP';
+    if (extension === '.pdf') return buffer.subarray(0, 5).toString() === '%PDF-';
+    if (['.doc', '.ppt', '.xls'].includes(extension)) return buffer.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
+    if (['.docx', '.pptx', '.xlsx'].includes(extension)) return buffer.subarray(0, 2).toString() === 'PK';
+    if (extension === '.txt') return !buffer.includes(0);
+    return false;
+};
+
+const handleCboLabUpload = (req, res, next) => {
+    cboLabUpload(req, res, (error) => {
+        if (error) return res.status(400).json({ message: error.message || 'File upload failed' });
+        const files = Array.isArray(req.files) ? req.files : [];
+        const invalid = files.find((file) => {
+            const dot = String(file.originalname || '').lastIndexOf('.');
+            const extension = dot >= 0 ? String(file.originalname).slice(dot).toLowerCase() : '';
+            return !CBO_LAB_EXTENSIONS[extension]?.includes(file.mimetype) || !hasExpectedFileSignature(file, extension);
+        });
+        if (invalid) return res.status(400).json({ message: 'One or more files have an unsupported type or invalid file contents.' });
+        next();
+    });
+};
+
 // Public API of this module:
 // - handle* = Express route middleware (parse multipart → req.files)
 // - uploadFiles / uploadFileList = controller helpers (memory → Cloudinary URLs)
@@ -428,8 +477,11 @@ module.exports = {
     handleComplaintUpload,
     handleLessonUpload,
     handleHomeworkUpload,
+    handleCboLabUpload,
     handleUserPhotoUpload,
     uploadFiles,
     uploadFileList,
+    getCloudinaryMeta,
     deleteFromCloudinaryMany,
+    deleteFromCloudinaryManyStrict,
 };

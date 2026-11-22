@@ -55,5 +55,7 @@ const complaintSchema = new Schema(
     { timestamps: true }
 );
 
+complaintSchema.index({ dateFiled: -1, createdAt: -1 });
+
 const ComplaintModel = model('Complaint', complaintSchema);
 module.exports = ComplaintModel;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getClasses } from '../../../lib/class.requests'
 import { getAdminTimetables } from '../../../lib/timetable.requests'
 

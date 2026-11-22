@@ -1,6 +1,6 @@
-import React, { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import DashboardSidebar from './components/DashboardSidebar'
 import DashboardNavbar from './components/DashboardNavbar'
 import Modal from './components/Modal'
@@ -8,9 +8,17 @@ import { setSidebarOpen } from '../../store/slices/uiSlice'
 
 const Dashboard = () => {
   const dispatch = useDispatch()
+  const navigate = useNavigate()
   const location = useLocation()
+  const userRole = useSelector((state) => state.user.user?.role)
   const isSidebarOpen = useSelector((state) => state.ui.isSidebarOpen)
   const previousPathname = useRef(location.pathname)
+
+  useEffect(() => {
+    if (userRole === 'librarian' && location.pathname === '/dashboard') {
+      navigate('/dashboard/library', { replace: true })
+    }
+  }, [location.pathname, navigate, userRole])
 
   useEffect(() => {
     if (previousPathname.current !== location.pathname) {

@@ -73,7 +73,7 @@ const emailTaken = async (email, excludeUserId) => {
     return Boolean(await UserModel.exists(filter));
 };
 
-const findUserIds = async ({ role, search, isActive, includePhoneSearch = false }) => {
+const buildUserFilter = ({ role, search, isActive, includePhoneSearch = false }) => {
     const filter = {
         role,
         isDeleted: { $ne: true },
@@ -96,9 +96,23 @@ const findUserIds = async ({ role, search, isActive, includePhoneSearch = false 
         }
     }
 
-    const users = await UserModel.find(filter).select('_id').lean();
+    return filter;
+};
+
+const findUserIds = async ({ role, search, isActive, includePhoneSearch = false, skip, limit }) => {
+    let query = UserModel.find(buildUserFilter({ role, search, isActive, includePhoneSearch }))
+        .select('_id');
+    if ((Number.isInteger(skip) && skip > 0) || (Number.isInteger(limit) && limit > 0)) {
+        query = query.sort({ createdAt: -1, _id: -1 });
+    }
+    if (Number.isInteger(skip) && skip > 0) query = query.skip(skip);
+    if (Number.isInteger(limit) && limit > 0) query = query.limit(limit);
+    const users = await query.lean();
     return users.map((user) => user._id);
 };
+
+const countUsers = ({ role, search, isActive, includePhoneSearch = false }) =>
+    UserModel.countDocuments(buildUserFilter({ role, search, isActive, includePhoneSearch }));
 
 const populateUser = {
     path: 'user',
@@ -116,5 +130,6 @@ module.exports = {
     normalizeGender,
     emailTaken,
     findUserIds,
+    countUsers,
     populateUser,
 };

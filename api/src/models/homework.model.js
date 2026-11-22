@@ -71,6 +71,7 @@ const homeworkSchema = new Schema(
 homeworkSchema.index({ teacher: 1, dueDate: -1 });
 homeworkSchema.index({ class: 1, dueDate: -1 });
 homeworkSchema.index({ course: 1, dueDate: -1 });
+homeworkSchema.index({ isActive: 1, dueDate: 1 });
 
 const HomeworkModel = model('Homework', homeworkSchema);
 module.exports = HomeworkModel;

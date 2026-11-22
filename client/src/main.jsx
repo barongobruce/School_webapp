@@ -26,6 +26,8 @@ import Exams from './pages/dashboard/pages/exams/Exams.jsx'
 import ExamDetails from './pages/dashboard/pages/exams/ExamDetails.jsx'
 import Attendance from './pages/dashboard/pages/attendance/Attendance.jsx'
 import AttendanceSession from './pages/dashboard/pages/attendance/AttendanceSession.jsx'
+import Timetable from './pages/dashboard/pages/timetable/Timetable.jsx'
+import CboLab from './pages/dashboard/pages/cboLab/CboLab.jsx'
 import DashboardHome from './pages/dashboard/pages/home/DashboardHome.jsx'
 import Classes from './pages/dashboard/pages/classes/Classes.jsx'
 import ClassDetails from './pages/dashboard/pages/classes/ClassDetails.jsx'
@@ -50,6 +52,7 @@ import PaymentSuccess from './pages/dashboard/pages/payments/PaymentSuccess.jsx'
 import PaymentFailed from './pages/dashboard/pages/payments/PaymentFailed.jsx'
 import AiTutor from './pages/dashboard/pages/aiTutor/AiTutor.jsx'
 import RecycleBin from './pages/dashboard/pages/RecycleBin.jsx'
+import LibraryPortal from './pages/dashboard/pages/library/LibraryPortal.jsx'
 
 const router = createBrowserRouter([
   {
@@ -176,6 +179,18 @@ const router = createBrowserRouter([
       {
         path: '/dashboard/attendance',
         element: <Attendance />,
+      },
+      {
+        path: '/dashboard/timetable',
+        element: <RequireRole allowedRoles={['student', 'guardian', 'parent', 'teacher']}><Timetable /></RequireRole>,
+      },
+      {
+        path: '/dashboard/cbo-lab',
+        element: <CboLab />,
+      },
+      {
+        path: '/dashboard/library',
+        element: <RequireRole allowedRoles={['student', 'teacher', 'librarian']}><LibraryPortal /></RequireRole>,
       },
       {
         path: '/dashboard/attendance/lessons/:lessonId',

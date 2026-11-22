@@ -7,11 +7,14 @@ import {
   ClipboardList,
   FileText,
   CalendarCheck,
+  CalendarDays,
   BarChart3,
   DollarSign,
   Trash2,
   Megaphone,
   BrainCircuit,
+  FlaskConical,
+  LibraryBig,
 } from 'lucide-react'
 import { USER_ROLES } from '../../store/slices/uiSlice'
 
@@ -70,6 +73,14 @@ export const sidebarMenu = [
     icon: CalendarCheck,
     label: 'Attendance',
   },
+  {
+    id: 17,
+    path: '/dashboard/timetable',
+    icon: CalendarDays,
+    label: 'Timetable',
+  },
+  { id: 18, path: '/dashboard/cbo-lab', icon: FlaskConical, label: 'CBO-Lab' },
+  { id: 19, path: '/dashboard/library', icon: LibraryBig, label: 'Library', roles: [USER_ROLES.STUDENT, USER_ROLES.TEACHER, USER_ROLES.LIBRARIAN] },
   { id: 9, path: '/dashboard/complaints', icon: BarChart3, label: 'Complaints' },
   // { id: 10, path: '/dashboard/events', icon: Calendar, label: 'Events' },
   {

@@ -90,9 +90,7 @@ const getAdminDashboard = async (req, res, next) => {
             activeCourses,
             announcementsCount,
             complaintsCount,
-            activeUsers,
-            inactiveUsers,
-            roleBreakdown,
+            userStatsRows,
             openComplaintsCount,
             inProgressComplaintsCount,
             resolvedComplaintsCount,
@@ -116,11 +114,9 @@ const getAdminDashboard = async (req, res, next) => {
             CourseModel.countDocuments({ courseStatus: 'Active' }),
             AnnouncementModel.countDocuments(),
             ComplaintModel.countDocuments(),
-            UserModel.countDocuments({ isDeleted: { $ne: true }, isActive: true }),
-            UserModel.countDocuments({ isDeleted: { $ne: true }, isActive: false }),
             UserModel.aggregate([
                 { $match: { isDeleted: { $ne: true } } },
-                { $group: { _id: '$role', count: { $sum: 1 } } },
+                { $group: { _id: { role: '$role', isActive: '$isActive' }, count: { $sum: 1 } } },
             ]),
             ComplaintModel.countDocuments({ status: 'pending' }),
             ComplaintModel.countDocuments({ status: 'in_progress' }),
@@ -165,9 +161,16 @@ const getAdminDashboard = async (req, res, next) => {
                 .sort({ createdAt: -1 })
                 .limit(5)
                 .lean(),
-            ClassModel.find({ isActive: true })
-                .select('className classCode students')
-                .lean(),
+            ClassModel.aggregate([
+                { $match: { isActive: true } },
+                { $project: {
+                    className: 1,
+                    classCode: 1,
+                    studentCount: { $size: { $ifNull: ['$students', []] } },
+                } },
+                { $sort: { studentCount: -1 } },
+                { $limit: 8 },
+            ]),
             StudentModel.aggregate([
                 { $match: { createdAt: { $gte: enrollmentStart } } },
                 {
@@ -200,8 +203,17 @@ const getAdminDashboard = async (req, res, next) => {
             ]),
         ]);
 
+        const userRoleCounts = new Map();
+        let activeUsers = 0;
+        let inactiveUsers = 0;
+        for (const row of userStatsRows) {
+            const role = row._id?.role;
+            if (role) userRoleCounts.set(role, (userRoleCounts.get(role) || 0) + row.count);
+            if (row._id?.isActive === true) activeUsers += row.count;
+            if (row._id?.isActive === false) inactiveUsers += row.count;
+        }
+
         const population = ['student', 'teacher', 'guardian'].map((role) => {
-            const match = roleBreakdown.find((item) => item._id === role);
             return {
                 role,
                 name:
@@ -210,7 +222,7 @@ const getAdminDashboard = async (req, res, next) => {
                         : role === 'teacher'
                           ? 'Teachers'
                           : 'Guardians',
-                count: match?.count || 0,
+                count: userRoleCounts.get(role) || 0,
             };
         });
 
@@ -277,10 +289,8 @@ const getAdminDashboard = async (req, res, next) => {
                 id: String(classItem._id),
                 name: classItem.className,
                 code: classItem.classCode || '',
-                students: (classItem.students || []).length,
-            }))
-            .sort((a, b) => b.students - a.students)
-            .slice(0, 8);
+                students: classItem.studentCount || 0,
+            }));
 
         const serializeRecentStudent = (student) => {
             const user = student.user && !student.user.isDeleted ? student.user : null;

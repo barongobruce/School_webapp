@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const PaymentModel = require('../../models/payment.model.js');
 const StudentModel = require('../../models/student.model.js');
+const GuardianModel = require('../../models/guardian.model.js');
+const { UserModel } = require('../../models/user.model.js');
 const mailer = require('../../utils/Mailer.js');
 const { invoiceIssuedEmail } = require('../../utils/emailTemplates.js');
 const ENV = require('../../config/env.js');
@@ -234,6 +236,8 @@ const getPayments = async (req, res, next) => {
     try {
         const { search, status, purpose, feeType, studentId, guardianId } =
             req.query;
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const perPage = Math.min(100, Math.max(1, Number.parseInt(req.query.perPage, 10) || 50));
         const filter = { isActive: true };
 
         if (studentId && mongoose.Types.ObjectId.isValid(studentId)) {
@@ -246,72 +250,79 @@ const getPayments = async (req, res, next) => {
         const resolvedPurpose = resolvePurpose(purpose || feeType);
         if (resolvedPurpose) filter.purpose = resolvedPurpose;
 
-        if (status && status !== 'All' && status !== 'Overdue') {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (status === 'Overdue') {
+            filter.status = { $in: ['pending', 'partial'] };
+            filter.dueDate = { $lt: today };
+        } else if (status && status !== 'All') {
             filter.status = String(status).toLowerCase();
         }
 
-        let payments = await PaymentModel.find(filter)
-            .populate(paymentPopulate)
-            .sort({ createdAt: -1 })
-            .lean();
-
-        if (status === 'Overdue') {
-            const now = new Date();
-            payments = payments.filter((payment) => {
-                if (!['pending', 'partial'].includes(payment.status)) {
-                    return false;
-                }
-                if (!payment.dueDate) return false;
-                const due = new Date(payment.dueDate);
-                due.setHours(23, 59, 59, 999);
-                return due < now;
-            });
-        }
-
         if (search?.trim()) {
-            const q = search.trim().toLowerCase();
-            payments = payments.filter((payment) => {
-                const haystack = [
-                    payment.title,
-                    payment.purpose,
-                    payment.term,
-                    payment.academicYear,
-                    payment.status,
-                    payment.transactionId,
-                    payment.notes,
-                    personName(payment.student),
-                    personName(payment.guardian),
-                    payment.student?.user?.email,
-                    payment.guardian?.user?.email,
-                    String(payment._id),
-                ]
-                    .filter(Boolean)
-                    .join(' ')
-                    .toLowerCase();
-                return haystack.includes(q);
-            });
+            const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(escaped, 'i');
+            const matchingUsers = await UserModel.find({
+                role: { $in: ['student', 'guardian'] },
+                $or: [
+                    { firstName: regex },
+                    { lastName: regex },
+                    { email: regex },
+                    { $expr: { $regexMatch: { input: { $concat: [{ $ifNull: ['$firstName', ''] }, ' ', { $ifNull: ['$lastName', ''] }] }, regex: escaped, options: 'i' } } },
+                ],
+            }).select('_id role').lean();
+            const studentUserIds = matchingUsers.filter((user) => user.role === 'student').map((user) => user._id);
+            const guardianUserIds = matchingUsers.filter((user) => user.role === 'guardian').map((user) => user._id);
+            const [students, guardians] = await Promise.all([
+                studentUserIds.length ? StudentModel.find({ user: { $in: studentUserIds } }).select('_id').lean() : [],
+                guardianUserIds.length ? GuardianModel.find({ user: { $in: guardianUserIds } }).select('_id').lean() : [],
+            ]);
+            const paymentSearch = [
+                { title: regex }, { purpose: regex }, { term: regex },
+                { academicYear: regex }, { status: regex },
+                { transactionId: regex }, { notes: regex },
+                ...(students.length ? [{ student: { $in: students.map((item) => item._id) } }] : []),
+                ...(guardians.length ? [{ guardian: { $in: guardians.map((item) => item._id) } }] : []),
+            ];
+            if (mongoose.Types.ObjectId.isValid(search.trim())) {
+                paymentSearch.push({ _id: search.trim() });
+            }
+            filter.$or = paymentSearch;
         }
 
+        const [count, summaryRows, payments] = await Promise.all([
+            PaymentModel.countDocuments(filter),
+            PaymentModel.aggregate([
+                { $match: filter },
+                { $group: {
+                    _id: null,
+                    totalCollected: { $sum: '$amountPaid' },
+                    outstanding: { $sum: { $cond: [{ $gt: [{ $subtract: ['$amount', '$amountPaid'] }, 0] }, { $subtract: ['$amount', '$amountPaid'] }, 0] } },
+                    overdueCount: { $sum: { $cond: [{ $and: [{ $in: ['$status', ['pending', 'partial']] }, { $lt: ['$dueDate', today] }] }, 1, 0] } },
+                    paidCount: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, 1, 0] } },
+                } },
+            ]),
+            PaymentModel.find(filter)
+                .populate(paymentPopulate)
+                .sort({ createdAt: -1, _id: -1 })
+                .skip((page - 1) * perPage)
+                .limit(perPage)
+                .lean(),
+        ]);
+        const summary = summaryRows[0] || {};
         const serialized = payments.map(serializePayment);
-
-        const stats = serialized.reduce(
-            (acc, payment) => {
-                acc.totalCollected += payment.amountPaid;
-                acc.outstanding += payment.balance;
-                if (payment.status === 'Overdue') acc.overdueCount += 1;
-                if (payment.statusKey === 'paid') acc.paidCount += 1;
-                return acc;
-            },
-            {
-                totalCollected: 0,
-                outstanding: 0,
-                overdueCount: 0,
-                paidCount: 0,
-            },
-        );
+        const stats = {
+            totalCollected: summary.totalCollected || 0,
+            outstanding: summary.outstanding || 0,
+            overdueCount: summary.overdueCount || 0,
+            paidCount: summary.paidCount || 0,
+        };
 
         res.json({
-            count: serialized.length,
+            count,
+            page,
+            perPage,
+            totalPages: Math.ceil(count / perPage),
             stats,
             payments: serialized,
         });

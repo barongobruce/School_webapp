@@ -7,14 +7,13 @@ import {
   FileText,
   GraduationCap,
   Users,
-  Calendar,
   School,
   BookOpen,
+  CalendarDays,
   DollarSign,
-  ClipboardList,
   Megaphone,
+  FlaskConical,
   LogOut,
-  User,
 } from 'lucide-react'
 import { setSidebarOpen } from '../store/slices/uiSlice'
 import { clearUser } from '../store/slices/userSlice'
@@ -27,8 +26,10 @@ const sidebarMenu = [
   { id: 4, path: '/teachers', icon: Users, label: 'Teachers' },
   { id: 6, path: '/guardians', icon: Users, label: 'Guardians' },
   { id: 7, path: '/classes', icon: School, label: 'Classes' },
+  { id: 10, path: '/timetable', icon: CalendarDays, label: 'Timetable' },
   { id: 8, path: '/courses', icon: BookOpen, label: 'Courses' },
   { id: 11, path: '/announcements', icon: Megaphone, label: 'Announcements' },
+  { id: 13, path: '/cbo-lab', icon: FlaskConical, label: 'CBO-Lab' },
   { id: 9, path: '/payments', icon: DollarSign, label: 'Payments' },
   // { id: 12, path: '/profile', icon: User, label: 'Profile' },
 ]

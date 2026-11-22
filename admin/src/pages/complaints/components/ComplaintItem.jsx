@@ -1,4 +1,3 @@
-import React from 'react'
 import { ArrowRight, Calendar, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import Button from '../../../components/Button'

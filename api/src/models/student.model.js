@@ -22,6 +22,7 @@ const studentSchema = new Schema({
     quizzes: [{type: Schema.Types.ObjectId, ref: 'Quiz'}],
 }, {timestamps: true})
 
+studentSchema.index({ createdAt: -1 });
 
 const StudentModel = model('Student', studentSchema);
 module.exports = StudentModel;
