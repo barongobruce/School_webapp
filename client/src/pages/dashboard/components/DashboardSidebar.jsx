@@ -7,7 +7,7 @@ import { clearToken } from '../../../lib/auth'
 import { setSidebarOpen } from '../../../store/slices/uiSlice'
 import { clearUser } from '../../../store/slices/userSlice'
 import { sidebarMenu } from '../dashboardNav'
-import { BookOpen, BookPlus, ClipboardList, RotateCcw, Users, Clock3, Send, BarChart3, Settings2 } from 'lucide-react'
+import { BookOpen, BookPlus, ClipboardList, RotateCcw, Users, Clock3, Send, Megaphone, BarChart3, Settings2 } from 'lucide-react'
 
 const librarianMenu = [
   { id: 101, path: '/dashboard/library', icon: BookOpen, label: 'Dashboard' },
@@ -19,6 +19,7 @@ const librarianMenu = [
   { id: 107, path: '/dashboard/library?view=records', icon: ClipboardList, label: 'Borrowing Records' },
   { id: 108, path: '/dashboard/library?view=overdue', icon: Clock3, label: 'Overdue Books' },
   { id: 109, path: '/dashboard/library?view=communications', icon: Send, label: 'Communications' },
+  { id: 112, path: '/dashboard/announcements', icon: Megaphone, label: 'Announcements' },
   { id: 110, path: '/dashboard/library?view=reports', icon: BarChart3, label: 'Reports' },
   { id: 111, path: '/dashboard/library?view=settings', icon: Settings2, label: 'Settings' },
 ]
