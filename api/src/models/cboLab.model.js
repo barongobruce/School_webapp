@@ -15,6 +15,7 @@ const cboLabSchema = new Schema(
         ownerKey: { type: String, required: true },
         status: { type: String, enum: ['active', 'archived'], default: 'active', index: true },
         joinCodeHash: { type: String, select: false },
+        joinCodeCiphertext: { type: String, select: false },
         joinCodeExpiresAt: { type: Date, default: null },
         joinCodeRevokedAt: { type: Date, default: null },
         lastActivityAt: { type: Date, default: Date.now, index: true },

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
+const ENV = require('../config/env.js');
 const CboLab = require('../models/cboLab.model.js');
 const CboLabMember = require('../models/cboLabMember.model.js');
 const CboLabMessage = require('../models/cboLabMessage.model.js');
@@ -35,6 +36,23 @@ joinAttemptCleanup.unref?.();
 const fail = (res, status, message) => res.status(status).json({ message });
 const isValidId = (value) => mongoose.Types.ObjectId.isValid(String(value || ''));
 const codeHash = (value) => crypto.createHash('sha256').update(String(value).trim().toUpperCase()).digest('hex');
+const inviteEncryptionKey = () => {
+    if (!ENV.JWT_SECRET) throw new Error('JWT_SECRET is required to protect Lab invite codes.');
+    return crypto.createHash('sha256').update('cbo-lab-invite-code-v1\0').update(ENV.JWT_SECRET).digest();
+};
+const encryptInviteCode = (value) => {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', inviteEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+    return `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${encrypted.toString('base64url')}`;
+};
+const decryptInviteCode = (value) => {
+    const [version, iv, tag, encrypted] = String(value || '').split('.');
+    if (version !== 'v1' || !iv || !tag || !encrypted) throw new Error('Stored Lab invite code is invalid.');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', inviteEncryptionKey(), Buffer.from(iv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(encrypted, 'base64url')), decipher.final()]).toString('utf8');
+};
 const makeJoinCode = () => {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     return Array.from(crypto.randomBytes(8), (byte) => alphabet[byte & 31]).join('');
@@ -304,6 +322,7 @@ const createLab = async (req, res, next) => {
         const lab = await CboLab.create({
             name, description, purpose, deadline, expiresAt, ownerUser: principal.id, ownerKey: principal.key,
             joinCodeHash: codeHash(joinCode),
+            joinCodeCiphertext: encryptInviteCode(joinCode),
             joinCodeExpiresAt: new Date(Date.now() + CODE_TTL_DAYS * 24 * 60 * 60 * 1000),
         });
         await CboLabMember.create({ labId: lab._id, principalType: principal.type, principalId: principal.id, principalKey: principal.key, role: 'owner' });
@@ -364,8 +383,33 @@ const rotateInviteCode = async (req, res, next) => {
         if (access.lab.status !== 'active') return fail(res, 409, 'Archived Labs cannot accept new members.');
         const inviteCode = makeJoinCode();
         const expiresAt = new Date(Date.now() + CODE_TTL_DAYS * 24 * 60 * 60 * 1000);
-        await CboLab.updateOne({ _id: access.lab._id }, { $set: { joinCodeHash: codeHash(inviteCode), joinCodeExpiresAt: expiresAt, joinCodeRevokedAt: null } });
+        await CboLab.updateOne({ _id: access.lab._id }, { $set: { joinCodeHash: codeHash(inviteCode), joinCodeCiphertext: encryptInviteCode(inviteCode), joinCodeExpiresAt: expiresAt, joinCodeRevokedAt: null } });
         res.json({ inviteCode, expiresAt });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getCurrentInviteCode = async (req, res, next) => {
+    try {
+        const principal = makePrincipal(req);
+        const access = await getAccess(req.params.labId, principal);
+        if (access.error) return fail(res, access.error.status, access.error.message);
+        if (principal.type !== 'user' || access.lab.ownerKey !== principal.key || access.member?.role !== 'owner') {
+            return fail(res, 403, 'Only the teacher who created this Lab can copy its joining code.');
+        }
+        if (access.lab.status !== 'active' || access.lab.joinCodeRevokedAt) {
+            return fail(res, 409, 'There is no active joining code. Generate a new code first.');
+        }
+        if (!access.lab.joinCodeExpiresAt || access.lab.joinCodeExpiresAt <= new Date()) {
+            return fail(res, 409, 'This joining code has expired. Generate a new code to let people join.');
+        }
+        const lab = await CboLab.findById(access.lab._id).select('+joinCodeHash +joinCodeCiphertext').lean();
+        if (!lab?.joinCodeHash) return fail(res, 409, 'There is no active joining code. Generate a new code first.');
+        if (!lab?.joinCodeCiphertext) {
+            return fail(res, 409, 'This code was created before copy-later was available. Generate a new code once; you can copy that code again later.');
+        }
+        res.json({ inviteCode: decryptInviteCode(lab.joinCodeCiphertext), expiresAt: lab.joinCodeExpiresAt });
     } catch (error) {
         next(error);
     }
@@ -379,7 +423,7 @@ const revokeInviteCode = async (req, res, next) => {
         if (!canManage(access.lab, principal)) return fail(res, 403, 'Only the Lab owner or an administrator can manage joining codes.');
         await CboLab.updateOne({ _id: access.lab._id }, {
             $set: { joinCodeRevokedAt: new Date() },
-            $unset: { joinCodeHash: 1, joinCodeExpiresAt: 1 },
+            $unset: { joinCodeHash: 1, joinCodeCiphertext: 1, joinCodeExpiresAt: 1 },
         });
         res.json({ message: 'Joining code revoked.' });
     } catch (error) {
@@ -397,7 +441,7 @@ const archiveLab = async (req, res, next) => {
         const update = { $set: { status } };
         if (status === 'archived') {
             update.$set.joinCodeRevokedAt = new Date();
-            update.$unset = { joinCodeHash: 1, joinCodeExpiresAt: 1 };
+            update.$unset = { joinCodeHash: 1, joinCodeCiphertext: 1, joinCodeExpiresAt: 1 };
         }
         await CboLab.updateOne({ _id: access.lab._id }, update);
         await touchLab(access.lab._id, { type: 'lab_status', status, actorKey: principal.key });
@@ -920,5 +964,5 @@ module.exports = {
     getMyLabs, getAdminLabs, createLab, joinLab, getLabDetails, updateLabProfile, getActivity, searchLab, getMessages,
     createMessage, updateMessage, deleteMessage, toggleReaction, streamEvents,
     markRead, addTask, updateTask, createAnnouncement, uploadLabFiles, deleteLabFile, downloadLabFile,
-    rotateInviteCode, revokeInviteCode, archiveLab, removeMember, leaveLab,
+    rotateInviteCode, getCurrentInviteCode, revokeInviteCode, archiveLab, removeMember, leaveLab,
 };

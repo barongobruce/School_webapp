@@ -1047,7 +1047,7 @@ const EditTeacher = ({ teacher, onSuccess }) => {
                     icon={Phone}
                     value={form.contactInfo.phone}
                     onChange={handleChange}
-                    placeholder='+233 ...'
+                    placeholder='+254 ...'
                   />
                   <WhatsAppLink
                     checked={whatsappSource === 'phone'}
@@ -1063,7 +1063,7 @@ const EditTeacher = ({ teacher, onSuccess }) => {
                     icon={PhoneCall}
                     value={form.contactInfo.altPhone}
                     onChange={handleChange}
-                    placeholder='+233 ...'
+                    placeholder='+254 ...'
                   />
                   <WhatsAppLink
                     checked={whatsappSource === 'altPhone'}
@@ -1084,7 +1084,7 @@ const EditTeacher = ({ teacher, onSuccess }) => {
                       icon={MessageCircle}
                       value={form.contactInfo.whatsapp}
                       onChange={handleChange}
-                      placeholder='+233 ...'
+                      placeholder='+254 ...'
                     />
                   </Field>
                 )}

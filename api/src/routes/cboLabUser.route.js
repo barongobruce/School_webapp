@@ -26,6 +26,7 @@ router.post('/:labId/announcements', cboLab.createAnnouncement);
 router.post('/:labId/files', handleCboLabUpload, cboLab.uploadLabFiles);
 router.get('/:labId/files/:fileId/download', cboLab.downloadLabFile);
 router.delete('/:labId/files/:fileId', cboLab.deleteLabFile);
+router.get('/:labId/invite-code', cboLab.getCurrentInviteCode);
 router.post('/:labId/invite-code', cboLab.rotateInviteCode);
 router.delete('/:labId/invite-code', cboLab.revokeInviteCode);
 router.patch('/:labId/archive', cboLab.archiveLab);

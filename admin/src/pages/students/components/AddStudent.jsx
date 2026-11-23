@@ -813,7 +813,7 @@ const AddStudentForm = ({ onSuccess }) => {
                       maxLength={20}
                       value={form.emergencyContact}
                       onChange={handleChange}
-                      placeholder='+233 ...'
+                      placeholder='+254 ...'
                       className={inputClass}
                     />
                   </Field>
@@ -917,7 +917,7 @@ const AddStudentForm = ({ onSuccess }) => {
                   onChange={(e) =>
                     handleContactChange('contactInfo', 'whatsappSource', e)
                   }
-                  placeholder='+233 ...'
+                  placeholder='+254 ...'
                 />
                 <WhatsAppLink
                   checked={form.whatsappSource === 'phone'}
@@ -939,7 +939,7 @@ const AddStudentForm = ({ onSuccess }) => {
                   onChange={(e) =>
                     handleContactChange('contactInfo', 'whatsappSource', e)
                   }
-                  placeholder='+233 ...'
+                  placeholder='+254 ...'
                 />
                 <WhatsAppLink
                   checked={form.whatsappSource === 'altPhone'}
@@ -1189,7 +1189,7 @@ const AddStudentForm = ({ onSuccess }) => {
                             e,
                           )
                         }
-                        placeholder='+233 ...'
+                        placeholder='+254 ...'
                         required
                       />
                       <WhatsAppLink
@@ -1216,7 +1216,7 @@ const AddStudentForm = ({ onSuccess }) => {
                             e,
                           )
                         }
-                        placeholder='+233 ...'
+                        placeholder='+254 ...'
                       />
                       <WhatsAppLink
                         checked={form.guardianWhatsappSource === 'altPhone'}

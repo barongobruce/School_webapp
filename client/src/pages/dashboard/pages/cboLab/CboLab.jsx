@@ -245,6 +245,13 @@ const CboLab = () => {
     }
   }
 
+  const copyCurrentInviteCode = async () => {
+    await runAction(async () => {
+      const { data } = await api.get(`/api/user/cbo-labs/${selectedLabId}/invite-code`)
+      await copyInviteCode(data.inviteCode)
+    })
+  }
+
   const rotateCode = async () => {
     if (!window.confirm('Generate a new joining code? The current code will stop working immediately.')) return;
     await runAction(async () => {
@@ -466,6 +473,7 @@ const CboLab = () => {
               <header className='flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-3 dark:border-white/10'>
                 <div className='min-w-0'><div className='flex flex-wrap items-center gap-2'><h2 className='truncate text-[16px] font-semibold text-gray-900 dark:text-white'>{activeLab.name}</h2><span className='rounded-full bg-blue-50 px-2 py-1 text-[9px] font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'>{activeLab.purpose}</span>{isArchived ? <span className='rounded-full bg-amber-50 px-2 py-1 text-[9px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'>Archived</span> : null}</div><p className='mt-1 max-w-2xl text-[10px] text-gray-500 dark:text-gray-400'>{activeLab.description || 'A collaborative workspace for this group.'} · Owner: {activeLab.owner?.name || 'Teacher'} · {workspace.members?.length || 0} members</p></div>
                 <div className='flex flex-wrap gap-1.5'>
+                  {isOwner && !isArchived ? <button type='button' className={softButton} onClick={copyCurrentInviteCode} disabled={busy}><Copy className='size-3.5' /> Copy code</button> : null}
                   {canManage ? <button type='button' className={softButton} onClick={rotateCode} disabled={busy}><Link2 className='size-3.5' /> New code</button> : null}
                   {canManage ? <button type='button' className={softButton} onClick={revokeCode} disabled={busy}><ShieldCheck className='size-3.5' /> Revoke code</button> : null}
                   {canManage ? <button type='button' className={softButton} onClick={toggleArchive} disabled={busy}><Archive className='size-3.5' /> {isArchived ? 'Restore' : 'Archive'}</button> : null}
