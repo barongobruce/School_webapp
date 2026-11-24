@@ -7,6 +7,7 @@ const cboLabTaskSchema = new Schema(
         description: { type: String, trim: true, maxlength: 3000, default: '' },
         createdByKey: { type: String, required: true },
         assignedToMember: { type: Schema.Types.ObjectId, ref: 'CboLabMember', default: null },
+        sourceMessageId: { type: Schema.Types.ObjectId, ref: 'CboLabMessage', default: null },
         dueAt: { type: Date, default: null },
         status: { type: String, enum: ['todo', 'in_progress', 'done'], default: 'todo' },
     },
@@ -14,6 +15,7 @@ const cboLabTaskSchema = new Schema(
 );
 
 cboLabTaskSchema.index({ labId: 1, status: 1, dueAt: 1 });
+cboLabTaskSchema.index({ labId: 1, sourceMessageId: 1 });
 cboLabTaskSchema.index({ assignedToMember: 1, status: 1 });
 
 module.exports = model('CboLabTask', cboLabTaskSchema);

@@ -17,6 +17,10 @@ const cboLabMessageSchema = new Schema(
         authorKey: { type: String, required: true },
         content: { type: String, trim: true, maxlength: 5000, default: '' },
         replyTo: { type: Schema.Types.ObjectId, ref: 'CboLabMessage', default: null },
+        mentions: [{ type: String, maxlength: 100 }],
+        isPinned: { type: Boolean, default: false },
+        pinnedAt: { type: Date, default: null },
+        pinnedByKey: { type: String, default: null },
         fileIds: [{ type: Schema.Types.ObjectId, ref: 'CboLabFile' }],
         reactions: { type: [reactionSchema], default: [] },
         editedAt: { type: Date, default: null },
@@ -27,5 +31,6 @@ const cboLabMessageSchema = new Schema(
 
 cboLabMessageSchema.index({ labId: 1, createdAt: -1, _id: -1 });
 cboLabMessageSchema.index({ authorKey: 1, createdAt: -1 });
+cboLabMessageSchema.index({ labId: 1, isPinned: 1, createdAt: -1 });
 
 module.exports = model('CboLabMessage', cboLabMessageSchema);

@@ -5,6 +5,7 @@ const CboLab = require('../models/cboLab.model.js');
 const CboLabMember = require('../models/cboLabMember.model.js');
 const CboLabMessage = require('../models/cboLabMessage.model.js');
 const CboLabTask = require('../models/cboLabTask.model.js');
+const CboLabNotification = require('../models/cboLabNotification.model.js');
 const CboLabFile = require('../models/cboLabFile.model.js');
 const CboLabAnnouncement = require('../models/cboLabAnnouncement.model.js');
 const CboLabActivity = require('../models/cboLabActivity.model.js');
@@ -144,11 +145,23 @@ const getAccess = async (labId, principal, { allowAdminOversight = false, requir
 };
 
 const canManage = (lab, principal) => principal.type === 'admin' || lab.ownerKey === principal.key;
+const getThreadRoot = async (message, labId) => {
+    let current = message;
+    let depth = 0;
+    while (current?.replyTo && depth < 20) {
+        current = await CboLabMessage.findOne({ _id: current.replyTo, labId }).lean();
+        if (!current) return null;
+        depth += 1;
+    }
+    return current;
+};
 const activitySummary = (event) => {
     if (event.type === 'message') return event.message?.attachments?.length && !event.message?.content
         ? `Shared ${event.message.attachments.length} file(s).`
         : `New message: ${String(event.message?.content || '').slice(0, 180)}`;
     if (event.type === 'message_updated') return 'A message was edited.';
+    if (event.type === 'message_pinned') return 'An important message was pinned.';
+    if (event.type === 'message_unpinned') return 'A message was unpinned.';
     if (event.type === 'message_removed') return 'A message was removed.';
     if (event.type === 'task_created') return `Task added: ${event.task?.title || 'New task'}`;
     if (event.type === 'task_updated') return 'A task was updated.';
@@ -176,18 +189,28 @@ const touchLab = async (labId, event) => {
 };
 
 const serializeMessages = async (messages = []) => {
-    const [authors, files] = await Promise.all([
+    const messageIds = messages.map((message) => message._id);
+    const [authors, files, replyCounts] = await Promise.all([
         loadPrincipalLabels(messages.map((message) => ({ principalType: message.authorType, principalId: message.authorId }))),
         CboLabFile.find({ _id: { $in: messages.flatMap((message) => message.fileIds || []) } })
             .select('fileName mimeType size createdAt').lean(),
+        CboLabMessage.aggregate([
+            { $match: { replyTo: { $in: messageIds }, deletedAt: null } },
+            { $group: { _id: '$replyTo', count: { $sum: 1 } } },
+        ]),
     ]);
     const fileMap = new Map(files.map((file) => [String(file._id), file]));
+    const replyCountMap = new Map(replyCounts.map((item) => [String(item._id), item.count]));
     return messages.map((message) => ({
         id: String(message._id),
         content: message.deletedAt ? 'This message was removed.' : message.content,
         authorKey: message.authorKey,
         author: authors.get(message.authorKey) || { name: 'Unavailable account', photo: '' },
         replyTo: message.replyTo ? String(message.replyTo) : null,
+        replyCount: replyCountMap.get(String(message._id)) || 0,
+        mentions: message.mentions || [],
+        isPinned: Boolean(message.isPinned),
+        pinnedAt: message.pinnedAt || null,
         fileIds: (message.fileIds || []).map(String),
         attachments: message.deletedAt ? [] : (message.fileIds || []).map((id) => {
             const file = fileMap.get(String(id));
@@ -469,6 +492,7 @@ const getLabDetails = async (req, res, next) => {
         const tasksWithAssignees = tasks.map((item) => ({
             id: String(item._id), title: item.title, description: item.description,
             status: item.status, dueAt: item.dueAt, createdAt: item.createdAt,
+            sourceMessageId: item.sourceMessageId ? String(item.sourceMessageId) : null,
             assignedTo: item.assignedToMember ? assigneeMap.get(String(item.assignedToMember)) || null : null,
         }));
         const announcementAuthors = await loadPrincipalLabels(announcements.map((item) => ({ principalType: item.authorType, principalId: item.authorId })));
@@ -610,6 +634,74 @@ const getMessages = async (req, res, next) => {
     }
 };
 
+const getMessageThread = async (req, res, next) => {
+    try {
+        const principal = makePrincipal(req);
+        const access = await getAccess(req.params.labId, principal, { allowAdminOversight: true });
+        if (access.error) return fail(res, access.error.status, access.error.message);
+        if (!isValidId(req.params.messageId)) return fail(res, 400, 'Invalid message ID.');
+        const selected = await CboLabMessage.findOne({ _id: req.params.messageId, labId: access.lab._id }).lean();
+        if (!selected) return fail(res, 404, 'Message not found.');
+        const root = await getThreadRoot(selected, access.lab._id);
+        if (!root) return fail(res, 404, 'The original message in this thread was not found.');
+        const replies = await CboLabMessage.find({ labId: access.lab._id, replyTo: root._id })
+            .sort({ createdAt: 1, _id: 1 }).limit(100).lean();
+        const [parentView, replyViews] = await Promise.all([serializeMessages([root]), serializeMessages(replies)]);
+        res.json({ thread: { parent: parentView[0], replies: replyViews, hasMore: replies.length === 100 } });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getMentionNotifications = async (req, res, next) => {
+    try {
+        const principal = makePrincipal(req);
+        const access = await getAccess(req.params.labId, principal, { requireMember: true });
+        if (access.error) return fail(res, access.error.status, access.error.message);
+        const filter = { labId: access.lab._id, recipientKey: principal.key };
+        const [rows, unreadCount] = await Promise.all([
+            CboLabNotification.find(filter).sort({ createdAt: -1, _id: -1 }).limit(25).lean(),
+            CboLabNotification.countDocuments({ ...filter, readAt: null }),
+        ]);
+        const [messageViews, actorLabels] = await Promise.all([
+            serializeMessages(await CboLabMessage.find({ _id: { $in: rows.map((item) => item.messageId) }, labId: access.lab._id }).lean()),
+            loadPrincipalLabels(rows.map((item) => {
+                const separator = item.actorKey.indexOf(':');
+                return { principalType: item.actorKey.slice(0, separator), principalId: item.actorKey.slice(separator + 1) };
+            })),
+        ]);
+        const messageMap = new Map(messageViews.map((item) => [item.id, item]));
+        res.json({
+            unreadCount,
+            notifications: rows.map((item) => ({
+                id: String(item._id), messageId: String(item.messageId),
+                message: messageMap.get(String(item.messageId)) || null,
+                actor: actorLabels.get(item.actorKey) || { name: 'A Lab member' },
+                createdAt: item.createdAt, readAt: item.readAt,
+            })),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const readMentionNotification = async (req, res, next) => {
+    try {
+        const principal = makePrincipal(req);
+        const access = await getAccess(req.params.labId, principal, { requireMember: true });
+        if (access.error) return fail(res, access.error.status, access.error.message);
+        if (!isValidId(req.params.notificationId)) return fail(res, 400, 'Invalid notification ID.');
+        const result = await CboLabNotification.updateOne(
+            { _id: req.params.notificationId, labId: access.lab._id, recipientKey: principal.key },
+            { $set: { readAt: new Date() } },
+        );
+        if (!result.matchedCount) return fail(res, 404, 'Notification not found.');
+        res.json({ message: 'Notification marked as read.' });
+    } catch (error) {
+        next(error);
+    }
+};
+
 const createMessage = async (req, res, next) => {
     const uploadedUrls = [];
     const createdFileIds = [];
@@ -625,10 +717,25 @@ const createMessage = async (req, res, next) => {
         let replyTo = null;
         if (req.body.replyTo) {
             if (!isValidId(req.body.replyTo)) return fail(res, 400, 'Invalid reply target.');
-            replyTo = await CboLabMessage.findOne({ _id: req.body.replyTo, labId: access.lab._id }).select('_id').lean();
-            if (!replyTo) return fail(res, 404, 'The message you are replying to was not found in this Lab.');
-            replyTo = replyTo._id;
+            const replyTarget = await CboLabMessage.findOne({ _id: req.body.replyTo, labId: access.lab._id }).select('_id replyTo').lean();
+            if (!replyTarget) return fail(res, 404, 'The message you are replying to was not found in this Lab.');
+            const root = await getThreadRoot(replyTarget, access.lab._id);
+            if (!root) return fail(res, 404, 'The original message in this thread was not found.');
+            replyTo = root._id;
         }
+        const requestedMentions = Array.isArray(req.body.mentions)
+            ? req.body.mentions
+            : req.body.mentions ? [req.body.mentions] : [];
+        const mentionKeys = [...new Set(requestedMentions.map((key) => String(key).trim()).filter(Boolean))].slice(0, 20);
+        const mentionedMembers = mentionKeys.length
+            ? await CboLabMember.find({ labId: access.lab._id, principalKey: { $in: mentionKeys } }).select('principalType principalId principalKey').lean()
+            : [];
+        if (mentionedMembers.length !== mentionKeys.length) return fail(res, 400, 'One or more mentioned people are not members of this Lab.');
+        const mentionLabels = await loadPrincipalLabels(mentionedMembers.map((member) => ({ principalType: member.principalType, principalId: member.principalId })));
+        if (mentionedMembers.some((member) => {
+            const name = mentionLabels.get(member.principalKey)?.name;
+            return !name || !content.toLocaleLowerCase().includes(`@${name.toLocaleLowerCase()}`);
+        })) return fail(res, 400, 'Each selected mention must appear in the message text.');
         const fileIds = [];
         for (const file of files) {
             const [secureUrl] = await uploadFileList([file], 'cbo-labs');
@@ -650,10 +757,34 @@ const createMessage = async (req, res, next) => {
             createdFileIds.push(storedFile._id);
             fileIds.push(storedFile._id);
         }
-        const row = await CboLabMessage.create({ labId: access.lab._id, authorType: principal.type, authorId: principal.id, authorKey: principal.key, content, replyTo, fileIds });
+        const row = await CboLabMessage.create({ labId: access.lab._id, authorType: principal.type, authorId: principal.id, authorKey: principal.key, content, replyTo, mentions: mentionKeys, fileIds });
         messageCreated = true;
+        const notifications = mentionedMembers.filter((member) => member.principalKey !== principal.key).map((member) => ({
+            labId: access.lab._id,
+            recipientType: member.principalType,
+            recipientId: member.principalId,
+            recipientKey: member.principalKey,
+            actorKey: principal.key,
+            messageId: row._id,
+            kind: 'mention',
+        }));
+        if (notifications.length) {
+            try {
+                await CboLabNotification.insertMany(notifications);
+            } catch (notificationError) {
+                console.error('CBO-Lab mention notification write failed:', notificationError.message);
+            }
+        }
         const [serialized] = await serializeMessages([row.toObject()]);
         await touchLab(access.lab._id, { type: 'message', message: serialized, actorKey: principal.key });
+        if (notifications.length) emitLabEvent(access.lab._id, { type: 'mention_notification' });
+        if (replyTo) {
+            const parent = await CboLabMessage.findOne({ _id: replyTo, labId: access.lab._id }).lean();
+            if (parent) {
+                const [parentView] = await serializeMessages([parent]);
+                emitLabEvent(access.lab._id, { type: 'message_updated', message: parentView });
+            }
+        }
         res.status(201).json({ message: serialized });
     } catch (error) {
         if (!messageCreated && createdFileIds.length) await CboLabFile.deleteMany({ _id: { $in: createdFileIds } }).catch(() => {});
@@ -732,6 +863,27 @@ const toggleReaction = async (req, res, next) => {
     }
 };
 
+const toggleMessagePin = async (req, res, next) => {
+    try {
+        const principal = makePrincipal(req);
+        const access = await getAccess(req.params.labId, principal, { requireMember: true });
+        if (access.error) return fail(res, access.error.status, access.error.message);
+        if (access.lab.status !== 'active') return fail(res, 409, 'Archived Labs are read-only.');
+        if (!isValidId(req.params.messageId)) return fail(res, 400, 'Invalid message ID.');
+        const message = await CboLabMessage.findOne({ _id: req.params.messageId, labId: access.lab._id });
+        if (!message || message.deletedAt) return fail(res, 404, 'Message not found.');
+        message.isPinned = !message.isPinned;
+        message.pinnedAt = message.isPinned ? new Date() : null;
+        message.pinnedByKey = message.isPinned ? principal.key : null;
+        await message.save();
+        const [serialized] = await serializeMessages([message.toObject()]);
+        await touchLab(access.lab._id, { type: message.isPinned ? 'message_pinned' : 'message_unpinned', message: serialized, actorKey: principal.key });
+        res.json({ message: serialized });
+    } catch (error) {
+        next(error);
+    }
+};
+
 const streamEvents = async (req, res, next) => {
     try {
         const principal = makePrincipal(req);
@@ -793,6 +945,29 @@ const addTask = async (req, res, next) => {
         }
         const task = await CboLabTask.create({ labId: access.lab._id, title, description, dueAt, assignedToMember, createdByKey: principal.key });
         const result = { id: String(task._id), title: task.title, description: task.description, dueAt: task.dueAt, status: task.status, createdAt: task.createdAt, assignedTo: assignedToMember ? String(assignedToMember) : null };
+        await touchLab(access.lab._id, { type: 'task_created', task: result, actorKey: principal.key });
+        res.status(201).json({ task: result });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const createTaskFromMessage = async (req, res, next) => {
+    try {
+        const principal = makePrincipal(req);
+        const access = await getAccess(req.params.labId, principal, { requireMember: true });
+        if (access.error) return fail(res, access.error.status, access.error.message);
+        if (!canManage(access.lab, principal)) return fail(res, 403, 'Only the Lab owner or an administrator can create tasks.');
+        if (access.lab.status !== 'active') return fail(res, 409, 'Archived Labs are read-only.');
+        if (!isValidId(req.params.messageId)) return fail(res, 400, 'Invalid message ID.');
+        const message = await CboLabMessage.findOne({ _id: req.params.messageId, labId: access.lab._id, deletedAt: null }).lean();
+        if (!message) return fail(res, 404, 'Message not found.');
+        const existing = await CboLabTask.findOne({ labId: access.lab._id, sourceMessageId: message._id }).lean();
+        if (existing) return res.json({ task: { id: String(existing._id), title: existing.title, description: existing.description, dueAt: existing.dueAt, status: existing.status, createdAt: existing.createdAt, sourceMessageId: String(message._id) }, alreadyConverted: true });
+        const description = String(message.content || '').slice(0, 3000);
+        const title = (description.split(/\r?\n/)[0] || 'Follow up on shared message').trim().slice(0, 160) || 'Follow up on shared message';
+        const task = await CboLabTask.create({ labId: access.lab._id, title, description, createdByKey: principal.key, sourceMessageId: message._id });
+        const result = { id: String(task._id), title: task.title, description: task.description, dueAt: task.dueAt, status: task.status, createdAt: task.createdAt, sourceMessageId: String(message._id) };
         await touchLab(access.lab._id, { type: 'task_created', task: result, actorKey: principal.key });
         res.status(201).json({ task: result });
     } catch (error) {
@@ -962,7 +1137,8 @@ const leaveLab = async (req, res, next) => {
 
 module.exports = {
     getMyLabs, getAdminLabs, createLab, joinLab, getLabDetails, updateLabProfile, getActivity, searchLab, getMessages,
-    createMessage, updateMessage, deleteMessage, toggleReaction, streamEvents,
-    markRead, addTask, updateTask, createAnnouncement, uploadLabFiles, deleteLabFile, downloadLabFile,
+    getMessageThread, getMentionNotifications, readMentionNotification,
+    createMessage, updateMessage, deleteMessage, toggleReaction, toggleMessagePin, streamEvents,
+    markRead, addTask, createTaskFromMessage, updateTask, createAnnouncement, uploadLabFiles, deleteLabFile, downloadLabFile,
     rotateInviteCode, getCurrentInviteCode, revokeInviteCode, archiveLab, removeMember, leaveLab,
 };
