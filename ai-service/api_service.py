@@ -7,6 +7,7 @@ from typing import Literal
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+from document_parser import extract_attachment
 
 load_dotenv()
 
@@ -44,10 +45,21 @@ class StudentProfile(BaseModel):
     learning_outcome: str = Field(default="General", max_length=200)
 
 
+class ChatAttachment(BaseModel):
+    filename: str = Field(min_length=1, max_length=150)
+    media_type: Literal[
+        "application/pdf",
+        "text/plain",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ]
+    content_base64: str = Field(min_length=1, max_length=14_000_000)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     student: StudentProfile
     messages: list[ChatMessage] = Field(default_factory=list, max_length=12)
+    attachment: ChatAttachment | None = None
 
 
 class ToolRequest(BaseModel):
@@ -71,10 +83,26 @@ def chat(payload: ChatRequest, authorization: str | None = Header(default=None))
     if not api_key:
         raise HTTPException(status_code=503, detail="AI provider is not configured")
 
+    attachment_name = ""
+    attachment_text = ""
+    if payload.attachment:
+        try:
+            attachment_name, attachment_text = extract_attachment(
+                payload.attachment.filename,
+                payload.attachment.media_type,
+                payload.attachment.content_base64,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        except Exception as error:
+            raise HTTPException(status_code=400, detail="The attachment could not be read safely.") from error
+
     reply = ask_ai_tutor(
         question=payload.question.strip(),
         student=payload.student.model_dump(),
         messages=[message.model_dump() for message in payload.messages],
+        attachment_text=attachment_text,
+        attachment_name=attachment_name,
     )
     return {"reply": reply}
 

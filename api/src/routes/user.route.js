@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const {loginUser, getMe, changePassword} = require('../controllers/user.controller');
 const { protectUser } = require('../middleware/user.middleware');
-const { handleComplaintUpload } = require('../middleware/multer.middleware');
+const { handleComplaintUpload, handleAiTutorUpload } = require('../middleware/multer.middleware');
 const {makeComplaint, updateComplaint, getComplaints, getComplaintById} = require('../controllers/user/user.controller');
 const {getMyCourses, getMyLessons, getMyLessonById} = require('../controllers/user/lesson.controller');
 const {getMyHomeworks, getMyHomeworkById} = require('../controllers/user/homework.controller');
@@ -27,11 +27,18 @@ const {
 } = require('../controllers/user/aiTutor.controller');
 
 const router = Router();
+const requireAiTutorAccess = (req, res, next) => {
+    if (!['student', 'teacher'].includes(req.user?.role)) {
+        return res.status(403).json({ message: 'AI Tutor is available to students and teachers.' });
+    }
+    next();
+};
 
 router.post('/login', loginUser);
 router.get('/me', protectUser, getMe);
 router.get('/ai/chat', protectUser, getAiTutorHistory);
 router.post('/ai/chat', protectUser, chatWithAiTutor);
+router.post('/ai/chat/upload', protectUser, requireAiTutorAccess, handleAiTutorUpload, chatWithAiTutor);
 router.get('/ai/preferences', protectUser, getAiTutorPreferences);
 router.patch('/ai/preferences', protectUser, updateAiTutorPreferences);
 router.get('/ai/tools/:kind', protectUser, getAiTutorActivityHistory);

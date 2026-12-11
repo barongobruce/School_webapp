@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, LoaderCircle, Send, UserRound } from 'lucide-react'
+import { Bot, FileText, LoaderCircle, Paperclip, Send, UserRound, X } from 'lucide-react'
 import { api, getErrorMessage } from '../../../../lib/api'
 import AiLearningTools from './AiLearningTools'
 import AiTutorPreferences from './AiTutorPreferences'
@@ -17,12 +17,14 @@ const AiTutor = () => {
   const [messages, setMessages] = useState([])
   const [activeTool, setActiveTool] = useState('chat')
   const [question, setQuestion] = useState('')
+  const [selectedFile, setSelectedFile] = useState(null)
   const [language, setLanguage] = useState('English')
   const [isSending, setIsSending] = useState(false)
   const [isLoadingHistory, setIsLoadingHistory] = useState(true)
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(true)
   const [error, setError] = useState('')
   const bottomRef = useRef(null)
+  const fileInputRef = useRef(null)
 
   useEffect(() => {
     let isMounted = true
@@ -59,24 +61,36 @@ const AiTutor = () => {
 
   const sendQuestion = async (event) => {
     event.preventDefault()
-    const text = question.trim()
+    const attachment = selectedFile
+    const text = question.trim() || (attachment ? 'Please help me understand this document.' : '')
     if (!text || isSending || isLoadingHistory || isLoadingPreferences) return
 
-    setMessages((current) => [...current, { role: 'user', content: text }])
-    setQuestion('')
+    setMessages((current) => [...current, { role: 'user', content: text, ...(attachment ? { attachmentName: attachment.name } : {}) }])
     setError('')
     setIsSending(true)
 
     try {
-      const { data } = await api.post('/api/user/ai/chat', {
-        question: text,
-        language,
-      })
+      let data
+      if (attachment) {
+        const formData = new FormData()
+        formData.append('question', text)
+        formData.append('language', language)
+        formData.append('attachment', attachment)
+        ;({ data } = await api.post('/api/user/ai/chat/upload', formData))
+      } else {
+        ;({ data } = await api.post('/api/user/ai/chat', { question: text, language }))
+      }
       setMessages((current) => [
         ...current,
         { role: 'assistant', content: data.reply },
       ])
+      setQuestion('')
+      if (attachment) {
+        setSelectedFile(null)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      }
     } catch (requestError) {
+      setQuestion(text)
       setError(getErrorMessage(requestError))
     } finally {
       setIsSending(false)
@@ -129,6 +143,7 @@ const AiTutor = () => {
                 </span>
                 <div className={`max-w-[96%] whitespace-pre-wrap px-3.5 py-3 text-sm leading-6 shadow-sm sm:max-w-[96%] sm:px-5 sm:py-4 sm:text-[15px] ${isStudent ? 'rounded-[0.5rem_1.5rem_0.5rem_1.5rem] bg-blue-700 text-white' : 'rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-slate-200 bg-white text-slate-800 dark:border-white/10 dark:bg-[#101c31] dark:text-slate-100'}`}>
                   {message.content}
+                  {message.attachmentName && <p className='mt-2 flex items-center gap-1.5 border-t border-current/20 pt-2 text-xs opacity-90'><FileText className='size-3.5 shrink-0' aria-hidden='true' /><span className='break-all'>{message.attachmentName}</span></p>}
                 </div>
               </div>
             )
@@ -145,7 +160,39 @@ const AiTutor = () => {
             </div>
 
             <form onSubmit={sendQuestion} className='shrink-0 border-t border-slate-200/80 bg-transparent px-3 py-2.5 dark:border-white/10 sm:px-5 sm:py-3 lg:px-7'>
+              {selectedFile && <div className='mx-auto mb-2 flex w-full max-w-[1600px] items-center gap-2 rounded-[0.8rem_0.3rem_0.8rem_0.3rem] border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-100'>
+                <FileText className='size-4 shrink-0' aria-hidden='true' />
+                <span className='min-w-0 flex-1 truncate'>{selectedFile.name} · {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB</span>
+                <button type='button' onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label='Remove attachment' className='rounded-md p-1 hover:bg-blue-100 dark:hover:bg-white/10'><X className='size-4' aria-hidden='true' /></button>
+              </div>}
               <div className='mx-auto flex w-full items-end gap-2 sm:gap-3'>
+                <input
+                  ref={fileInputRef}
+                  type='file'
+                  className='sr-only'
+                  accept='.pdf,.txt,.docx,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                  aria-label='Choose a PDF, TXT, or DOCX attachment'
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (!file) return
+                    const supported = /\.(pdf|txt|docx)$/i.test(file.name)
+                    if (!supported) {
+                      setError('Choose a PDF, TXT, or DOCX file.')
+                      event.target.value = ''
+                      return
+                    }
+                    if (file.size > 10 * 1024 * 1024) {
+                      setError('Attachments must be 10 MB or smaller.')
+                      event.target.value = ''
+                      return
+                    }
+                    setError('')
+                    setSelectedFile(file)
+                  }}
+                />
+                <button type='button' onClick={() => fileInputRef.current?.click()} disabled={isSending || isLoadingHistory} aria-label='Attach a PDF, TXT, or DOCX file' title='Attach a PDF, TXT, or DOCX file (10 MB max)' className='inline-flex h-12 w-11 shrink-0 items-center justify-center rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/15 dark:bg-[#101c31] dark:text-slate-300 dark:hover:bg-white/5'>
+                  <Paperclip className='size-4' aria-hidden='true' />
+                </button>
                 <label className='sr-only' htmlFor='ai-tutor-question'>Your question</label>
                 <textarea
                   id='ai-tutor-question'
@@ -164,7 +211,7 @@ const AiTutor = () => {
                 />
                 <button
                   type='submit'
-                  disabled={!question.trim() || isSending || isLoadingHistory || isLoadingPreferences}
+                  disabled={(!question.trim() && !selectedFile) || isSending || isLoadingHistory || isLoadingPreferences}
                   aria-label='Send question'
                   className='inline-flex h-12 w-12 shrink-0 items-center justify-center gap-2 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] bg-blue-700 px-0 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-4'
                 >
@@ -172,7 +219,7 @@ const AiTutor = () => {
                   <span className='hidden sm:inline'>Send</span>
                 </button>
               </div>
-              <p className='mx-auto mt-1.5 hidden w-full text-xs text-slate-400 sm:block'>Your conversation is saved to your account. AI Tutor can make mistakes; ask your teacher if an answer is unclear.</p>
+              <p className='mx-auto mt-1.5 w-full text-[10px] leading-4 text-slate-400 sm:text-xs'>Your conversation is saved to your account. Attached document text is sent to the configured AI provider for this answer and is not saved as a file; only its name appears in chat history. AI Tutor can make mistakes, so ask your teacher if an answer is unclear.</p>
             </form>
           </div>
         </div>

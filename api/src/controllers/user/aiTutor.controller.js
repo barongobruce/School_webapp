@@ -175,9 +175,10 @@ const getAiTutorHistory = async (req, res, next) => {
             .lean();
 
         return res.json({
-            messages: (conversation?.messages || []).map(({ role, content, createdAt }) => ({
+            messages: (conversation?.messages || []).map(({ role, content, attachmentName, createdAt }) => ({
                 role,
                 content,
+                ...(attachmentName ? { attachmentName } : {}),
                 createdAt,
             })),
         });
@@ -207,12 +208,21 @@ const chatWithAiTutor = async (req, res, next) => {
             return res.status(403).json({ message: 'AI Tutor is available to students and teachers.' });
         }
 
-        const question = typeof req.body?.question === 'string'
+        const hasAttachment = Boolean(req.file);
+        const questionText = typeof req.body?.question === 'string'
             ? req.body.question.trim()
             : '';
+        const question = questionText || (hasAttachment ? 'Please help me understand the attached document.' : '');
         if (!question || question.length > 2000) {
             return res.status(400).json({ message: 'Enter a question of up to 2,000 characters.' });
         }
+
+        const attachmentName = req.file
+            ? String(req.file.originalname || 'document')
+                .replace(/[\\/]/g, '_')
+                .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+                .slice(0, 150) || 'document'
+            : '';
 
         if (!ENV.AI_TUTOR_SERVICE_URL || !ENV.AI_TUTOR_SERVICE_TOKEN) {
             return res.status(503).json({ message: 'AI Tutor is not configured yet.' });
@@ -251,6 +261,13 @@ const chatWithAiTutor = async (req, res, next) => {
             body: JSON.stringify({
                 question,
                 messages,
+                ...(req.file ? {
+                    attachment: {
+                        filename: attachmentName,
+                        media_type: req.file.mimetype,
+                        content_base64: req.file.buffer.toString('base64'),
+                    },
+                } : {}),
                 student: {
                     name: `${req.user.firstName} ${req.user.lastName}`.trim() || 'Student',
                     grade: req.user.role === 'teacher'
@@ -311,7 +328,7 @@ const chatWithAiTutor = async (req, res, next) => {
                 $push: {
                     messages: {
                         $each: [
-                            { role: 'user', content: question },
+                            { role: 'user', content: question, ...(attachmentName ? { attachmentName } : {}) },
                             { role: 'assistant', content: data.reply },
                         ],
                         $slice: -100,
@@ -321,7 +338,7 @@ const chatWithAiTutor = async (req, res, next) => {
             { new: true, upsert: true, setDefaultsOnInsert: true },
         );
 
-        return res.json({ reply: data.reply });
+        return res.json({ reply: data.reply, attachmentName: attachmentName || null });
     } catch (error) {
         if (error.name === 'TimeoutError' || error.name === 'AbortError') {
             return res.status(504).json({ message: 'AI Tutor is taking too long. Please try again.' });

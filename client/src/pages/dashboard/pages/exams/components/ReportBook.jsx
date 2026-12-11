@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Download, Save } from 'lucide-react'
+import { Download, Image, Save } from 'lucide-react'
 import {
   getExamSittingReport,
   saveStudentReportRemark,
@@ -8,6 +8,7 @@ import {
 import useModal from '../../../../../hooks/useModal'
 import Button from '../../../../../components/Button'
 import logo from '../../../../../assets/logo sm.png'
+import { downloadDocumentJpg, downloadDocumentPdf } from '../../aiTutor/aiTutorDownloads'
 
 const alternatingCorners = { borderRadius: '1.35rem 0.45rem 1.35rem 0.45rem' }
 const cellBorder = { borderRight: '1px solid #cbd5e1', borderBottom: '1px solid #cbd5e1' }
@@ -49,6 +50,43 @@ const ReportBook = ({ sittingId, isTeacher }) => {
   }, [sittingId])
 
   const report = data?.reports?.find((item) => item.studentId === selected)
+  const reportTitle = report
+    ? `Report Card - ${report.name} - ${sittingPeriodLabel(data?.sitting) || 'School Year'}`
+    : 'Student Report Card'
+  const reportText = report ? [
+    branding.schoolName,
+    branding.motto,
+    'STUDENT REPORT CARD',
+    sittingPeriodLabel(data?.sitting),
+    '',
+    `Student Name: ${report.name}`,
+    `Admission No: ${report.admissionNumber || '—'}`,
+    `Class: ${report.className || '—'}`,
+    '',
+    'SUBJECT RESULTS',
+    'Subject | Marks | Grade | Comment',
+    ...report.subjects.map((item) => `${item.subject} | ${item.hasResult ? (item.isAbsent ? 'Absent' : `${item.marksObtained} / ${item.totalMarks}`) : '—'} | ${item.grade || '—'} | ${item.remarks || '—'}`),
+    '',
+    `Total Marks: ${report.totalMarks} / ${report.possibleMarks}`,
+    `Mean Grade: ${report.meanGrade || 'Pending'}`,
+    '',
+    'TEACHER’S REMARKS',
+    teacherRemarks || '—',
+    '',
+    'Teacher’s Signature: ____________________    Date: ______________',
+    'Principal’s Signature: __________________    Date: ______________',
+  ].filter((line) => line !== null && line !== undefined).join('\n') : ''
+
+  const downloadReport = async (format) => {
+    if (!report) return
+    setError('')
+    try {
+      if (format === 'jpg') await downloadDocumentJpg(reportTitle, reportText)
+      else downloadDocumentPdf(reportTitle, reportText)
+    } catch (err) {
+      setError(err.message || `Could not create the report card ${format.toUpperCase()}.`)
+    }
+  }
 
   useEffect(() => {
     setTeacherRemarks(report?.teacherRemarks || '')
@@ -204,7 +242,8 @@ const ReportBook = ({ sittingId, isTeacher }) => {
       <div className='no-print flex flex-wrap justify-end gap-2'>
         <Button type='button' variant='secondary' size='sm' onClick={close}>Close</Button>
         {isTeacher ? <Button type='button' variant='secondary' size='sm' disabled={!report || savingRemarks} onClick={saveRemarks}><Save className='size-3.5' />{savingRemarks ? 'Saving…' : 'Save teacher remark'}</Button> : null}
-        <Button type='button' size='sm' disabled={!report} onClick={() => window.print()}><Download className='size-3.5' />Download PDF</Button>
+        <Button type='button' variant='secondary' size='sm' disabled={!report} onClick={() => downloadReport('jpg')}><Image className='size-3.5' />Download JPG</Button>
+        <Button type='button' size='sm' disabled={!report} onClick={() => downloadReport('pdf')}><Download className='size-3.5' />Download PDF</Button>
       </div>
       <style>{`
         @media print {

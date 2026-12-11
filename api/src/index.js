@@ -14,6 +14,14 @@ const { startCboLabExpiryCleanup } = require('./services/cboLabExpiryCleanup.js'
 const mountWebhooks = require('./webhooks');
 const libraryRoutes = require('./routes/library.route.js');
 const app = express();
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+    res.removeHeader('X-Powered-By');
+    res.removeHeader('Server');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+});
 
 app.use(cors({
     origin: [ENV.FRONTEND_URL, ENV.ADMIN_URL],

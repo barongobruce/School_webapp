@@ -13,7 +13,10 @@
  * teacher routes (lessons, homework), and user routes (complaints).
  */
 
+const crypto = require('crypto');
+const path = require('path');
 const multer = require('multer');
+const sharp = require('sharp');
 const cloudinary = require('../config/cloudinary.js');
 
 // MIME types allowed for teacher / student / guardian / class / complaint uploads.
@@ -30,8 +33,8 @@ const ALLOWED_TYPES = [
 const storage = multer.memoryStorage();
 
 /**
- * Rejects files whose MIME type is not in ALLOWED_TYPES.
- * Multer calls this for every incoming file before storing it.
+ * Fast preliminary MIME check; the shared route wrapper validates extensions
+ * and file signatures from the completed buffer before anything is stored.
  */
 const fileFilter = (_req, file, cb) => {
     if (ALLOWED_TYPES.includes(file.mimetype)) {
@@ -45,7 +48,7 @@ const fileFilter = (_req, file, cb) => {
 // Reused by teacher, class, student, guardian, and complaint field configs.
 const upload = multer({
     storage,
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+    limits: { fileSize: 5 * 1024 * 1024, files: 10, fields: 60, parts: 70, fieldSize: 1024 * 1024 }, // 5 MB/file; bound multipart memory use
     fileFilter,
 });
 
@@ -82,12 +85,11 @@ const uploadToCloudinary = (file, folder = 'teachers') =>
                 {
                     folder: `school-webapp/${folder}`,
                     resource_type: isImage ? 'image' : 'raw',
-                    // Use original name (without extension) as base public_id
-                    public_id: file.originalname
-                        ? file.originalname.replace(/\.[^.]+$/, '')
-                        : undefined,
-                    use_filename: true,
-                    unique_filename: true, // Cloudinary adds a suffix if name already exists
+                    // Never expose or reuse a user-supplied filename as the storage key.
+                    public_id: `${crypto.randomUUID()}${isImage ? '' : path.extname(file.originalname || '').toLowerCase()}`,
+                    use_filename: false,
+                    unique_filename: false,
+                    overwrite: false,
                 },
                 (error, result) => {
                     if (error) reject(error);
@@ -116,7 +118,7 @@ const LESSON_ALLOWED_TYPES = [
 // Separate Multer config for lessons/homework: same memory storage, larger 10MB limit.
 const lessonUpload = multer({
     storage,
-    limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+    limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, parts: 40, fieldSize: 1024 * 1024 }, // 10 MB/file; bounded multipart request
     fileFilter: (_req, file, cb) => {
         if (LESSON_ALLOWED_TYPES.includes(file.mimetype)) {
             cb(null, true);
@@ -289,94 +291,59 @@ const deleteFromCloudinaryManyStrict = async (urls = []) => {
 
 /**
  * Express middleware for admin teacher routes (POST/PUT /admin/teachers...).
- * Runs uploadTeacherFiles, returns 400 on Multer errors, otherwise next().
- * After this, the teacher controller calls uploadFiles(req.files) → Cloudinary.
+ * Runs Multer, rejects content/type mismatches before controllers reach Cloudinary.
  */
-const handleTeacherUpload = (req, res, next) => {
-    uploadTeacherFiles(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
+const withUploadValidation = (middleware) => (req, res, next) => {
+    middleware(req, res, async (error) => {
+        if (error) return res.status(400).json({ message: error.message || 'File upload failed' });
+        const files = req.file
+            ? [req.file]
+            : Array.isArray(req.files) ? req.files : Object.values(req.files || {}).flat();
+        try {
+            for (const file of files) {
+                if (!isValidUploadedFile(file)) {
+                    return res.status(400).json({ message: 'A file extension or browser MIME type did not match the file contents, or the file is not a supported format.' });
+                }
+                if (String(file.mimetype).startsWith('image/')) await decodeAndReencodeImage(file);
+            }
+        } catch (validationError) {
+            return res.status(400).json({ message: validationError.message || 'The uploaded image could not be decoded safely.' });
         }
         next();
     });
 };
+
+const handleTeacherUpload = withUploadValidation(uploadTeacherFiles);
 
 /**
  * Express middleware for admin class routes (POST/PATCH /admin/classes...).
  * Accepts coverImage; class controller then uploads it via uploadFiles(..., 'classes').
  */
-const handleClassUpload = (req, res, next) => {
-    uploadClassFiles(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
-        }
-        next();
-    });
-};
+const handleClassUpload = withUploadValidation(uploadClassFiles);
 
 /**
  * Express middleware for admin student routes (POST/PATCH /admin/students...).
  * Accepts student + guardian file fields; student controller uploads to 'students' folder.
  */
-const handleStudentUpload = (req, res, next) => {
-    uploadStudentFiles(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
-        }
-        next();
-    });
-};
+const handleStudentUpload = withUploadValidation(uploadStudentFiles);
 
 /**
  * Express middleware for admin guardian routes (POST/PATCH /admin/guardians...).
  * Guardian controller uploads accepted files via uploadFiles(..., 'guardians').
  */
-const handleGuardianUpload = (req, res, next) => {
-    uploadGuardianFiles(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
-        }
-        next();
-    });
-};
+const handleGuardianUpload = withUploadValidation(uploadGuardianFiles);
 
 /**
  * Express middleware for user complaint routes (POST/PATCH /user/complaint...).
  * Accepts photoEvidence; user controller uploads via uploadFiles(..., 'complaints').
  */
-const handleComplaintUpload = (req, res, next) => {
-    uploadComplaintFiles(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
-        }
-        next();
-    });
-};
+const handleComplaintUpload = withUploadValidation(uploadComplaintFiles);
 
 /**
  * Express middleware for teacher lesson routes (POST/PATCH /teacher/lessons...).
  * Accepts up to 10 "materials" files; lesson controller uses uploadFileList(..., 'lessons').
  */
-const handleLessonUpload = (req, res, next) => {
-    uploadLessonFiles(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
-        }
-        next();
-    });
-};
+const handleLessonUpload = withUploadValidation(uploadLessonFiles);
 
 /**
  * Same as handleLessonUpload — homework reuses the lesson materials Multer config.
@@ -395,7 +362,7 @@ const IMAGE_TYPES = [
 // Multer config that only allows images (no PDFs) for user/admin profile photos.
 const imageUpload = multer({
     storage,
-    limits: { fileSize: 5 * 1024 * 1024 },
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 30, parts: 32, fieldSize: 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
         if (IMAGE_TYPES.includes(file.mimetype)) {
             cb(null, true);
@@ -415,16 +382,7 @@ const uploadUserPhoto = imageUpload.fields([{ name: 'photo', maxCount: 1 }]);
  * Admin controller then uploads via uploadFiles(req.files, 'admins') and
  * deletes the previous photo with deleteFromCloudinaryMany.
  */
-const handleUserPhotoUpload = (req, res, next) => {
-    uploadUserPhoto(req, res, (error) => {
-        if (error) {
-            return res.status(400).json({
-                message: error.message || 'File upload failed',
-            });
-        }
-        next();
-    });
-};
+const handleUserPhotoUpload = withUploadValidation(uploadUserPhoto);
 
 const cboLabUpload = lessonUpload.array('materials', 5);
 const CBO_LAB_EXTENSIONS = {
@@ -439,31 +397,103 @@ const CBO_LAB_EXTENSIONS = {
     '.txt': ['text/plain'],
 };
 
+const hasOfficeZipParts = (buffer, requiredPart) => {
+    if (buffer.length < 22 || buffer.subarray(0, 4).toString() !== 'PK\u0003\u0004') return false;
+    const lowerBound = Math.max(0, buffer.length - 65557);
+    let endRecord = -1;
+    for (let offset = buffer.length - 22; offset >= lowerBound; offset -= 1) {
+        if (buffer.readUInt32LE(offset) === 0x06054b50) { endRecord = offset; break; }
+    }
+    if (endRecord < 0) return false;
+    const entryCount = buffer.readUInt16LE(endRecord + 10);
+    const directorySize = buffer.readUInt32LE(endRecord + 12);
+    const directoryOffset = buffer.readUInt32LE(endRecord + 16);
+    if (!entryCount || entryCount > 4096 || directoryOffset + directorySize > endRecord) return false;
+
+    const names = new Set();
+    let cursor = directoryOffset;
+    for (let index = 0; index < entryCount; index += 1) {
+        if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) return false;
+        const nameLength = buffer.readUInt16LE(cursor + 28);
+        const extraLength = buffer.readUInt16LE(cursor + 30);
+        const commentLength = buffer.readUInt16LE(cursor + 32);
+        const next = cursor + 46 + nameLength + extraLength + commentLength;
+        if (next > buffer.length) return false;
+        names.add(buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString('utf8'));
+        cursor = next;
+    }
+    return names.has('[Content_Types].xml') && names.has(requiredPart) &&
+        ![...names].some((name) => /(^|\/)vbaProject\.bin$/i.test(name));
+};
+
 const hasExpectedFileSignature = (file, extension) => {
     const buffer = file.buffer || Buffer.alloc(0);
-    if (extension === '.jpg' || extension === '.jpeg') return buffer.length > 2 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-    if (extension === '.png') return buffer.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-    if (extension === '.webp') return buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WEBP';
-    if (extension === '.pdf') return buffer.subarray(0, 5).toString() === '%PDF-';
-    if (['.doc', '.ppt', '.xls'].includes(extension)) return buffer.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
-    if (['.docx', '.pptx', '.xlsx'].includes(extension)) return buffer.subarray(0, 2).toString() === 'PK';
-    if (extension === '.txt') return !buffer.includes(0);
+    if (extension === '.jpg' || extension === '.jpeg') return buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    if (extension === '.png') return buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    if (extension === '.webp') return buffer.length > 12 && buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WEBP';
+    if (extension === '.pdf') return buffer.subarray(0, 1024).includes(Buffer.from('%PDF-')) && buffer.includes(Buffer.from('%%EOF'));
+    if (['.doc', '.ppt', '.xls'].includes(extension)) return buffer.length > 512 && buffer.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+    if (['.docx', '.pptx', '.xlsx'].includes(extension)) {
+        const requiredPart = extension === '.docx' ? 'word/document.xml' : extension === '.pptx' ? 'ppt/presentation.xml' : 'xl/workbook.xml';
+        return hasOfficeZipParts(buffer, requiredPart);
+    }
+    if (extension === '.txt') {
+        if (buffer.includes(0)) return false;
+        try { new TextDecoder('utf-8', { fatal: true }).decode(buffer); return true; } catch { return false; }
+    }
     return false;
 };
 
-const handleCboLabUpload = (req, res, next) => {
-    cboLabUpload(req, res, (error) => {
-        if (error) return res.status(400).json({ message: error.message || 'File upload failed' });
-        const files = Array.isArray(req.files) ? req.files : [];
-        const invalid = files.find((file) => {
-            const dot = String(file.originalname || '').lastIndexOf('.');
-            const extension = dot >= 0 ? String(file.originalname).slice(dot).toLowerCase() : '';
-            return !CBO_LAB_EXTENSIONS[extension]?.includes(file.mimetype) || !hasExpectedFileSignature(file, extension);
-        });
-        if (invalid) return res.status(400).json({ message: 'One or more files have an unsupported type or invalid file contents.' });
-        next();
-    });
+const decodeAndReencodeImage = async (file) => {
+    const extension = path.extname(String(file.originalname || '')).toLowerCase();
+    const allowedFormats = { '.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.webp': 'webp' };
+    const metadata = await sharp(file.buffer, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
+    if (!allowedFormats[extension] || metadata.format !== allowedFormats[extension] || !metadata.width || !metadata.height) {
+        throw new Error('The uploaded image is damaged or its real format does not match its filename.');
+    }
+    if (metadata.width > 8000 || metadata.height > 8000 || metadata.width * metadata.height > 25_000_000 || (metadata.pages || 1) > 1) {
+        throw new Error('Images must be a single frame and no larger than 8,000 pixels per side or 25 megapixels.');
+    }
+
+    const formatOptions = metadata.format === 'jpeg'
+        ? { quality: 88, mozjpeg: true }
+        : metadata.format === 'webp'
+            ? { quality: 88 }
+            : { compressionLevel: 9 };
+    const sanitized = await sharp(file.buffer, { failOn: 'error', limitInputPixels: 25_000_000 })
+        .rotate()
+        .resize({ width: 4096, height: 4096, fit: 'inside', withoutEnlargement: true })
+        .toFormat(metadata.format, formatOptions)
+        .toBuffer();
+    if (!sanitized.length || sanitized.length > 10 * 1024 * 1024) {
+        throw new Error('The processed image is empty or exceeds the 10 MB safety limit.');
+    }
+    file.buffer = sanitized;
+    file.size = sanitized.length;
+    file.mimetype = metadata.format === 'jpeg' ? 'image/jpeg' : `image/${metadata.format}`;
 };
+
+const isValidUploadedFile = (file) => {
+    const extension = path.extname(String(file.originalname || '')).toLowerCase();
+    return Boolean(CBO_LAB_EXTENSIONS[extension]?.includes(file.mimetype) && hasExpectedFileSignature(file, extension));
+};
+
+const handleCboLabUpload = withUploadValidation(cboLabUpload);
+
+const AI_TUTOR_ALLOWED_TYPES = [
+    'application/pdf',
+    'text/plain',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+const aiTutorUpload = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4, parts: 5, fieldSize: 4096 },
+    fileFilter: (_req, file, cb) => {
+        if (AI_TUTOR_ALLOWED_TYPES.includes(file.mimetype)) return cb(null, true);
+        cb(new Error('AI Tutor attachments must be PDF, TXT, or DOCX files.'));
+    },
+});
+const handleAiTutorUpload = withUploadValidation(aiTutorUpload.single('attachment'));
 
 // Public API of this module:
 // - handle* = Express route middleware (parse multipart → req.files)
@@ -478,6 +508,7 @@ module.exports = {
     handleLessonUpload,
     handleHomeworkUpload,
     handleCboLabUpload,
+    handleAiTutorUpload,
     handleUserPhotoUpload,
     uploadFiles,
     uploadFileList,

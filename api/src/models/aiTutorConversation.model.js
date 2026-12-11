@@ -12,6 +12,10 @@ const messageSchema = new Schema(
             required: true,
             maxlength: [30000, 'Message is too long'],
         },
+        attachmentName: {
+            type: String,
+            maxlength: [150, 'Attachment name is too long'],
+        },
         createdAt: { type: Date, default: Date.now },
     },
     { _id: false },
