@@ -75,6 +75,7 @@ const CboLab = () => {
   const [notice, setNotice] = useState('')
   const messageScrollRef = useRef(null)
   const messageInputRef = useRef(null)
+  const optionsMenuRef = useRef(null)
 
   const loadLabs = useCallback(async () => {
     setLoadingLabs(true)
@@ -120,6 +121,22 @@ const CboLab = () => {
     setHasOlderMessages(Boolean(data.hasMore))
     setMessageCursor(data.nextCursor || null)
     return data
+  }, [])
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      const menu = optionsMenuRef.current
+      if (menu?.open && !menu.contains(event.target)) menu.open = false
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && optionsMenuRef.current?.open) optionsMenuRef.current.open = false
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
   }, [])
 
   useEffect(() => {
@@ -621,7 +638,7 @@ const CboLab = () => {
               <header className='flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2 sm:items-start sm:gap-3 sm:pb-3 dark:border-white/10'>
                 <div className='min-w-0 flex-1'><div className='flex flex-wrap items-center gap-2'><h2 className='truncate text-[16px] font-semibold text-gray-900 dark:text-white'>{activeLab.name}</h2><span className='rounded-full bg-blue-50 px-2 py-1 text-[9px] font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'>{activeLab.purpose}</span>{isArchived ? <span className='rounded-full bg-amber-50 px-2 py-1 text-[9px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'>Archived</span> : null}</div><p className='mt-1 hidden max-w-2xl text-[10px] text-gray-500 dark:text-gray-400 sm:block'>{activeLab.description || 'A collaborative workspace for this group.'} · Owner: {activeLab.owner?.name || 'Teacher'} · {workspace.members?.length || 0} members</p></div>
                 <button type='button' className={softButton} onClick={backToLabs} aria-label='Back to Labs'><ArrowLeft className='size-3.5' /><span className='hidden sm:inline'>Back</span></button>
-                <details className='relative'>
+                <details ref={optionsMenuRef} className='relative'>
                   <summary className={`${softButton} cursor-pointer list-none`}>Options</summary>
                   <div className='absolute right-0 z-30 mt-2 flex max-h-[70dvh] min-w-52 flex-col gap-1.5 overflow-y-auto border border-gray-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#0c1528]' style={cardRadius}>
                     <label className='relative block'><Search className='pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-gray-400' /><input className={`${field} pl-9`} value={workspaceSearch} onChange={(event) => setWorkspaceSearch(event.target.value)} placeholder='Search this Lab' aria-label='Search this Lab' /></label>
