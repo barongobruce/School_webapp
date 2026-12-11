@@ -402,7 +402,9 @@ const rotateInviteCode = async (req, res, next) => {
         const principal = makePrincipal(req);
         const access = await getAccess(req.params.labId, principal, { allowAdminOversight: true });
         if (access.error) return fail(res, access.error.status, access.error.message);
-        if (!canManage(access.lab, principal)) return fail(res, 403, 'Only the Lab owner or an administrator can manage joining codes.');
+        if (principal.type !== 'user' || access.lab.ownerKey !== principal.key || access.member?.role !== 'owner') {
+            return fail(res, 403, 'Only the person who created this Lab can generate a new joining code.');
+        }
         if (access.lab.status !== 'active') return fail(res, 409, 'Archived Labs cannot accept new members.');
         const inviteCode = makeJoinCode();
         const expiresAt = new Date(Date.now() + CODE_TTL_DAYS * 24 * 60 * 60 * 1000);
@@ -418,8 +420,8 @@ const getCurrentInviteCode = async (req, res, next) => {
         const principal = makePrincipal(req);
         const access = await getAccess(req.params.labId, principal);
         if (access.error) return fail(res, access.error.status, access.error.message);
-        if (principal.type !== 'user' || access.lab.ownerKey !== principal.key || access.member?.role !== 'owner') {
-            return fail(res, 403, 'Only the teacher who created this Lab can copy its joining code.');
+        if (principal.type !== 'user' || !access.member) {
+            return fail(res, 403, 'Only a member of this Lab can copy its joining code.');
         }
         if (access.lab.status !== 'active' || access.lab.joinCodeRevokedAt) {
             return fail(res, 409, 'There is no active joining code. Generate a new code first.');
@@ -443,7 +445,9 @@ const revokeInviteCode = async (req, res, next) => {
         const principal = makePrincipal(req);
         const access = await getAccess(req.params.labId, principal, { allowAdminOversight: true });
         if (access.error) return fail(res, access.error.status, access.error.message);
-        if (!canManage(access.lab, principal)) return fail(res, 403, 'Only the Lab owner or an administrator can manage joining codes.');
+        if (principal.type !== 'user' || access.lab.ownerKey !== principal.key || access.member?.role !== 'owner') {
+            return fail(res, 403, 'Only the person who created this Lab can revoke its joining code.');
+        }
         await CboLab.updateOne({ _id: access.lab._id }, {
             $set: { joinCodeRevokedAt: new Date() },
             $unset: { joinCodeHash: 1, joinCodeCiphertext: 1, joinCodeExpiresAt: 1 },
@@ -1109,7 +1113,9 @@ const removeMember = async (req, res, next) => {
         const principal = makePrincipal(req);
         const access = await getAccess(req.params.labId, principal, { allowAdminOversight: true });
         if (access.error) return fail(res, access.error.status, access.error.message);
-        if (!canManage(access.lab, principal)) return fail(res, 403, 'Only the Lab owner or an administrator can remove members.');
+        if (principal.type !== 'user' || access.lab.ownerKey !== principal.key || access.member?.role !== 'owner') {
+            return fail(res, 403, 'Only the person who created this Lab can remove members.');
+        }
         const member = await CboLabMember.findOne({ _id: req.params.memberId, labId: access.lab._id });
         if (!member) return fail(res, 404, 'Member not found.');
         if (member.role === 'owner') return fail(res, 409, 'The Lab owner cannot be removed. Archive the Lab instead.');
