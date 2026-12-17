@@ -25,6 +25,12 @@ const {
     getAiTutorActivity,
     submitAiTutorQuizScore,
 } = require('../controllers/user/aiTutor.controller');
+const {
+    getLessonPlanOptions,
+    generateLessonPlan,
+    getLessonPlans,
+    updateLessonPlan,
+} = require('../controllers/user/aiLessonPlan.controller');
 
 const router = Router();
 const requireAiTutorAccess = (req, res, next) => {
@@ -45,6 +51,10 @@ router.get('/ai/tools/:kind', protectUser, getAiTutorActivityHistory);
 router.post('/ai/tools/:kind', protectUser, generateAiLearningTool);
 router.get('/ai/activities/:id', protectUser, getAiTutorActivity);
 router.post('/ai/activities/:id/score', protectUser, submitAiTutorQuizScore);
+router.get('/ai/lesson-plans', protectUser, getLessonPlans);
+router.get('/ai/lesson-plan-options', protectUser, getLessonPlanOptions);
+router.post('/ai/lesson-plans', protectUser, generateLessonPlan);
+router.patch('/ai/lesson-plans/:id', protectUser, updateLessonPlan);
 router.get('/dashboard', protectUser, getMyDashboard);
 router.get('/timetables', protectUser, getMyTimetables);
 router.patch('/change-password', protectUser, changePassword);

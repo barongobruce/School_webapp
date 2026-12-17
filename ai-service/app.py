@@ -330,3 +330,65 @@ STRICT GUIDELINES:
     except Exception as e:
         print(f"OpenRouter Lesson Generation Error: {e}")
         return "AI Tutor is having trouble preparing your lesson. Please try again shortly."
+
+
+def generate_teacher_lesson_plan(context):
+    """Generate structured lesson content for a teacher-selected class and duration."""
+    prompt = f"""
+You are an experienced Kenyan CBC classroom teacher. Return ONLY a valid JSON object (no markdown fences) matching the schema below. Do not claim that generated competencies, values, PCIs, or outcomes are official quoted curriculum text; phrase them as lesson-planning suggestions aligned to the teacher-selected context.
+
+Lesson context:
+Learning area: {context['subject']}
+Grade: {context['grade']}
+Teacher-selected strand: {context['strand']}
+Teacher-selected sub-strand: {context['sub_strand']}
+Date: {context['lesson_date']} ({context['day_of_week']})
+Lesson duration entered by teacher: {context['duration_minutes']} minutes
+Total duration: exactly {context['duration_minutes']} minutes
+Language: {context['language']}
+Teacher: {context.get('teacher_name') or 'Teacher'}
+
+Return fields:
+{{
+  "specificLearningOutcomes": ["..."],
+  "keyInquiryQuestion": "...",
+  "coreCompetencies": ["..."],
+  "values": ["..."],
+  "pcis": ["..."],
+  "organisation": "...",
+  "introduction": "...",
+  "conclusion": "...",
+  "lessonDevelopment": [
+    {{"stage":"Introduction", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 5}},
+    {{"stage":"Step 1", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 10}},
+    {{"stage":"Conclusion", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 5}}
+  ],
+  "extendedActivities": ["..."],
+  "selfEvaluation": {{"outcomesAchieved":"", "learnerDifficulties":"", "effectiveStrategies":"", "improvements":""}}
+}}
+
+Timing rules: lessonDevelopment includes all stages, including introduction and conclusion. Use 2–12 stages, each durationMinutes a positive integer, and make their sum EXACTLY {context['duration_minutes']}. Allocate realistic time across every stage; never exceed or invent the scheduled duration. Populate every required text field meaningfully. Do not include any duration outside lessonDevelopment.
+"""
+    try:
+        response = client.chat.completions.create(
+            extra_headers={"X-Title": "AI Tutor CBC Lesson Plan"},
+            model="openrouter/free",
+            messages=[{"role": "user", "content": prompt}],
+        )
+        text = (response.choices[0].message.content or "").strip()
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        result = json.loads(text)
+        stages = result.get("lessonDevelopment") if isinstance(result, dict) else None
+        if not isinstance(stages, list) or not 2 <= len(stages) <= 12:
+            return None
+        if sum(stage.get("durationMinutes", 0) for stage in stages if isinstance(stage, dict)) != context["duration_minutes"]:
+            return None
+        required = ["specificLearningOutcomes", "keyInquiryQuestion", "coreCompetencies", "values", "pcis", "organisation", "introduction", "conclusion", "extendedActivities", "selfEvaluation"]
+        if any(key not in result for key in required):
+            return None
+        if any(not all(isinstance(stage.get(key), str) and stage[key].strip() for key in ("stage", "teacherActivities", "learnerActivities", "teachingLearningResources", "assessment")) or not isinstance(stage.get("durationMinutes"), int) or stage["durationMinutes"] < 1 for stage in stages):
+            return None
+        return result
+    except Exception as error:
+        print(f"OpenRouter CBC lesson-plan error: {error}")
+        return None

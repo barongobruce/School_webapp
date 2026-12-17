@@ -3,6 +3,7 @@ const encoder = new TextEncoder()
 export const safeDocumentFilename = (value, extension) => {
   const cleaned = String(value || 'Study Plan')
     .trim()
+    // eslint-disable-next-line no-control-regex -- Strip filename control characters for safe downloads.
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
     .replace(/[. ]+$/g, '')
     .replace(/\s+/g, '_')

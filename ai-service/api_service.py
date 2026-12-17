@@ -18,6 +18,7 @@ from app import (  # noqa: E402
     generate_lesson,
     generate_quiz,
     generate_study_plan,
+    generate_teacher_lesson_plan,
 )
 
 app = FastAPI(title="AI Tutor Service", docs_url=None, redoc_url=None)
@@ -67,6 +68,20 @@ class ToolRequest(BaseModel):
     student: StudentProfile
     difficulty: Literal["Easy", "Medium", "Hard"] = "Medium"
     stats: dict[str, int | float] = Field(default_factory=dict)
+
+
+class LessonPlanRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=100)
+    grade: str = Field(min_length=1, max_length=50)
+    strand: str = Field(min_length=1, max_length=160)
+    sub_strand: str = Field(min_length=1, max_length=160)
+    lesson_date: str = Field(min_length=10, max_length=10)
+    day_of_week: Literal["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    start_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    end_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    duration_minutes: int = Field(gt=0, le=480)
+    language: Literal["English", "Kiswahili", "Sheng"] = "English"
+    teacher_name: str = Field(default="Teacher", max_length=100)
 
 
 @app.get("/health")
@@ -164,4 +179,35 @@ def learning_tool(
     if result is None or result == "":
         raise HTTPException(status_code=502, detail="Could not generate learning material")
 
+    return {"result": result}
+
+
+@app.post("/internal/lesson-plan")
+def teacher_lesson_plan(
+    payload: LessonPlanRequest,
+    authorization: str | None = Header(default=None),
+):
+    expected = os.environ.get("AI_TUTOR_SERVICE_TOKEN", "")
+    supplied = authorization.removeprefix("Bearer ") if authorization else ""
+    if not expected or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="AI provider is not configured")
+    from datetime import date
+    try:
+        selected_date = date.fromisoformat(payload.lesson_date)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Invalid lesson date") from error
+    if selected_date.strftime("%A").lower() != payload.day_of_week:
+        raise HTTPException(status_code=422, detail="Lesson date and weekday do not match")
+    if payload.start_time and payload.end_time:
+        start = int(payload.start_time[:2]) * 60 + int(payload.start_time[3:])
+        end = int(payload.end_time[:2]) * 60 + int(payload.end_time[3:])
+        if end <= start or end - start != payload.duration_minutes:
+            raise HTTPException(status_code=422, detail="Session times and duration do not match")
+    elif payload.start_time or payload.end_time:
+        raise HTTPException(status_code=422, detail="Provide both session times or neither")
+    result = generate_teacher_lesson_plan(payload.model_dump())
+    if not result or sum(stage["durationMinutes"] for stage in result["lessonDevelopment"]) != payload.duration_minutes:
+        raise HTTPException(status_code=502, detail="Could not generate a lesson plan matching the timetable duration")
     return {"result": result}
