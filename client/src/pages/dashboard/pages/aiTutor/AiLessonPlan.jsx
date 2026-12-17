@@ -21,6 +21,25 @@ const downloadBlob = (blob, filename) => {
   window.setTimeout(() => URL.revokeObjectURL(href), 1500)
 }
 
+const normalizePlanForTemplate = (plan) => {
+  if (!plan) return plan
+  const content = plan.content || {}
+  const stages = Array.isArray(content.lessonDevelopment) ? content.lessonDevelopment : []
+  const intro = stages.find((stage) => /^(intro(duction)?)/i.test(stage.stage || ''))
+  const conclusion = stages.find((stage) => /^(conclusion|closure)/i.test(stage.stage || ''))
+  if (Number.isInteger(content.introductionDurationMinutes) && Number.isInteger(content.conclusionDurationMinutes)) return plan
+  if (!intro || !conclusion) return plan
+  return {
+    ...plan,
+    content: {
+      ...content,
+      introductionDurationMinutes: Number(content.introductionDurationMinutes) || Number(intro.durationMinutes) || 1,
+      conclusionDurationMinutes: Number(content.conclusionDurationMinutes) || Number(conclusion.durationMinutes) || 1,
+      lessonDevelopment: stages.filter((stage) => stage !== intro && stage !== conclusion),
+    },
+  }
+}
+
 const createExportPages = (plan) => {
   const content = plan.content || {}
   const lessonTime = plan.startTime && plan.endTime ? `${plan.startTime}–${plan.endTime}` : 'Time not specified'
@@ -34,7 +53,7 @@ const createExportPages = (plan) => {
     const page = document.createElement('div')
     page.className = 'lesson-export-page'
     page.style.cssText = 'box-sizing:border-box;width:794px;height:1123px;padding:42px 44px 38px;background:#fff;color:#172033;overflow:hidden;display:flex;flex-direction:column;'
-    page.innerHTML = `<header style="border-bottom:2px solid #1d4ed8;padding-bottom:12px;margin-bottom:16px"><div style="font-size:11px;text-transform:uppercase;letter-spacing:2px;color:#1d4ed8;font-weight:bold">Teacher Lesson Plan</div><h1 style="font-size:23px;margin:6px 0">${escapeHtml(plan.subject)} — ${escapeHtml(plan.subStrand)}</h1><div style="font-size:13px">${escapeHtml(plan.grade)}${plan.className ? ` · ${escapeHtml(plan.className)}` : ''} · ${escapeHtml(plan.strand)} · ${escapeHtml(plan.lessonDate)} · ${escapeHtml(lessonTime)} · ${plan.durationMinutes} min</div></header><main class="lesson-export-content" style="flex:1;overflow:hidden"></main><footer class="lesson-export-footer" style="font-size:10px;color:#64748b;border-top:1px solid #cbd5e1;padding-top:7px;margin-top:8px;text-align:right"></footer>`
+    page.innerHTML = `<header style="border-bottom:2px solid #1d4ed8;padding-bottom:12px;margin-bottom:16px"><div style="font-size:11px;text-transform:uppercase;letter-spacing:2px;color:#1d4ed8;font-weight:bold">Lesson Plan</div><h1 style="font-size:23px;margin:6px 0">${escapeHtml(plan.subject)} — ${escapeHtml(plan.subStrand)}</h1><div style="font-size:13px">${escapeHtml(plan.grade)}${plan.className ? ` · ${escapeHtml(plan.className)}` : ''} · ${escapeHtml(plan.strand)} · ${escapeHtml(plan.lessonDate)} · ${escapeHtml(lessonTime)} · ${plan.durationMinutes} min</div></header><main class="lesson-export-content" style="flex:1;overflow:hidden"></main><footer class="lesson-export-footer" style="font-size:10px;color:#64748b;border-top:1px solid #cbd5e1;padding-top:7px;margin-top:8px;text-align:right"></footer>`
     host.appendChild(page)
     pageNodes.push(page)
     return page.querySelector('main')
@@ -56,23 +75,25 @@ const createExportPages = (plan) => {
   const paragraphs = (value) => escapeHtml(Array.isArray(value) ? value.join(' · ') : value || '—').replace(/\n/g, '<br>')
   const field = (label, value) => `<p style="margin:4px 0"><b>${escapeHtml(label)}:</b> ${paragraphs(value)}</p>`
 
-  addBlock(`${heading('A. Lesson Preparation Details')}<table style="width:100%;border-collapse:collapse;font-size:11px"><tbody>${[
-    ['School', 'School name not available in school profile'], ['Learning Area', plan.subject], ['Grade / Class', plan.grade], ['Date', new Date(plan.lessonDate).toLocaleDateString()], ['Time', lessonTime], ['Duration', `${plan.durationMinutes} minutes`], ['Roll / Attendance', content.rollAttendance || 'Record attendance']
-  ].map(([label, value]) => `<tr><th style="text-align:left;width:24%;border:1px solid #cbd5e1;padding:5px">${escapeHtml(label)}</th><td style="border:1px solid #cbd5e1;padding:5px">${escapeHtml(value)}</td></tr>`).join('')}</tbody></table>${field('Strand', plan.strand)}${field('Sub-strand', plan.subStrand)}${field('Specific Learning Outcomes', content.specificLearningOutcomes)}${field('Key Inquiry Question', content.keyInquiryQuestion)}${field('Core Competencies', content.coreCompetencies)}${field('Values', content.values)}${field('PCIs', content.pcis)}`)
-  addBlock(`${heading('B. Organisation of Learning')}${field('Learning environment and preparation', content.organisation)}`)
-  const introStep = (content.lessonDevelopment || []).find((step) => /intro/i.test(step.stage))
-  addBlock(`${heading('C. Introduction')}${field('Allocated duration', introStep ? `${introStep.durationMinutes} minutes` : 'Included in the session stages')}${field('Introduction and prior-knowledge connection', content.introduction)}`)
-  addBlock(`${heading('D. Lesson Development')}`)
+  addBlock(`${heading('Lesson Details')}<table style="width:100%;border-collapse:collapse;font-size:11px"><tbody>${[
+        ['School', content.schoolName || '____________________________'], ['Learning Area', plan.subject], ['Grade / Class', `${plan.grade}${plan.className ? ` · ${plan.className}` : ''}`], ['Date', new Date(plan.lessonDate).toLocaleDateString()], ['Time', lessonTime], ['Duration', `${plan.durationMinutes} minutes`], ['Roll / Attendance', content.rollAttendance || '________________']
+  ].map(([label, value]) => `<tr><th style="text-align:left;width:24%;border:1px solid #cbd5e1;padding:5px">${escapeHtml(label)}</th><td style="border:1px solid #cbd5e1;padding:5px">${escapeHtml(value)}</td></tr>`).join('')}</tbody></table>`)
+  addBlock(`${heading('Curriculum Information')}${field('Strand / Theme / Topic', plan.strand)}${field('Sub-strand', plan.subStrand)}${field('Specific Learning Outcomes', content.specificLearningOutcomes)}${field('Key Inquiry Question', content.keyInquiryQuestion)}${field('Core Competencies', content.coreCompetencies)}${field('Values', content.values)}${field('Pertinent and Contemporary Issues (PCIs)', content.pcis)}`)
+  addBlock(`${heading('Learning Resources')}${field('Resources', content.learningResources)}`)
+  addBlock(`${heading('Organization of Learning')}${field('Learning environment and preparation', content.organisation)}`)
+  addBlock(`${heading('Introduction')}${field('Allocated duration', content.introductionDurationMinutes ? `${content.introductionDurationMinutes} minutes` : '—')}${field('Introduction and prior-knowledge connection', content.introduction)}`)
+  addBlock(`${heading('Lesson Development')}`)
   for (const [index, step] of (content.lessonDevelopment || []).entries()) {
     addBlock(`<div style="border:1px solid #94a3b8;padding:9px 10px;border-radius:4px"><h3 style="font-size:13px;margin:0 0 6px;color:#1e3a8a">${escapeHtml(step.stage || `Step ${index + 1}`)} · ${Number(step.durationMinutes) || 0} min</h3>${field('Teacher activities', step.teacherActivities)}${field('Learner activities', step.learnerActivities)}${field('Teaching and learning resources', step.teachingLearningResources)}${field('Assessment / observation', step.assessment)}</div>`)
   }
-  const conclusionStep = (content.lessonDevelopment || []).find((step) => /conclusion|closure/i.test(step.stage))
-  addBlock(`${heading('E. Conclusion')}${field('Allocated duration', conclusionStep ? `${conclusionStep.durationMinutes} minutes` : 'Included in the session stages')}${field('Summary and key takeaways', content.conclusion)}`)
-  addBlock(`${heading('F. Extended Activities')}${field('Activities', content.extendedActivities)}`)
+  addBlock(`${heading('Assessment as Learning')}${field('Learner reflection and peer feedback during learning', content.assessmentAsLearning)}`)
+  addBlock(`${heading('Conclusion')}${field('Allocated duration', content.conclusionDurationMinutes ? `${content.conclusionDurationMinutes} minutes` : '—')}${field('Conclusion activity', content.conclusion)}${field('Assessment of Learning', content.assessmentOfLearning)}`)
+  addBlock(`${heading('Summary Statement')}${field('Key learning takeaway', content.summaryStatement)}`)
+  addBlock(`${heading('Extended Activities')}${field('Activities', content.extendedActivities)}`)
   const self = content.selfEvaluation || {}
-  addBlock(`${heading('G. Teacher Self-Evaluation')}${field('Were the learning outcomes achieved?', self.outcomesAchieved)}${field('Which learners need additional support?', self.learnerDifficulties)}${field('Which activities/strategies were effective?', self.effectiveStrategies)}${field('Challenges and improvements for next lesson', self.improvements)}`)
+  addBlock(`${heading('Reflection on the Lesson / Teacher Self-Remarks')}${field('Were the learning outcomes achieved?', self.outcomesAchieved)}${field('Which learners need additional support?', self.learnerDifficulties)}${field('Which activities/strategies were effective?', self.effectiveStrategies)}${field('Challenges and improvements for next lesson', self.improvements)}`)
 
-  pageNodes.forEach((page, index) => { page.querySelector('.lesson-export-footer').textContent = `Barongo Academy · Lesson plan · Page ${index + 1} of ${pageNodes.length}` })
+  pageNodes.forEach((page, index) => { page.querySelector('.lesson-export-footer').textContent = `Lesson Plan · Page ${index + 1} of ${pageNodes.length}` })
   return { host, pageNodes }
 }
 
@@ -107,6 +128,12 @@ const exportLessonPlan = async (plan, format) => {
 
 const LessonPlanDocument = ({ plan, onContentChange, onSave, onExportPdf, onExportJpg, saving, exporting, error, dirty }) => {
   const content = plan.content || {}
+  const rawStages = content.lessonDevelopment || []
+  const introductionStage = rawStages.find((stage) => /^(intro(duction)?)/i.test(stage.stage || ''))
+  const conclusionStage = rawStages.find((stage) => /^(conclusion|closure)/i.test(stage.stage || ''))
+  const developmentStages = rawStages.map((stage, index) => ({ stage, index })).filter(({ stage }) => !/^(intro(duction)?|conclusion|closure)/i.test(stage.stage || ''))
+  const introductionDurationMinutes = Number(content.introductionDurationMinutes ?? introductionStage?.durationMinutes) || 0
+  const conclusionDurationMinutes = Number(content.conclusionDurationMinutes ?? conclusionStage?.durationMinutes) || 0
   const update = (key, value) => onContentChange({ ...content, [key]: value })
   const list = (key, label) => (
     <label className='block text-sm font-medium text-slate-700 dark:text-slate-200'>{label}
@@ -118,47 +145,51 @@ const LessonPlanDocument = ({ plan, onContentChange, onSave, onExportPdf, onExpo
     next[index] = { ...next[index], [key]: value }
     update('lessonDevelopment', next)
   }
-  const addStage = () => update('lessonDevelopment', [...(content.lessonDevelopment || []), { stage: `Step ${(content.lessonDevelopment || []).length + 1}`, teacherActivities: '', learnerActivities: '', teachingLearningResources: '', assessment: '', durationMinutes: 1 }])
+  const addStage = () => update('lessonDevelopment', [...rawStages, { stage: `Step ${developmentStages.length + 1}`, teacherActivities: '', learnerActivities: '', teachingLearningResources: '', assessment: '', durationMinutes: 1 }])
   const removeStage = (index) => update('lessonDevelopment', (content.lessonDevelopment || []).filter((_, itemIndex) => itemIndex !== index))
-  const total = (content.lessonDevelopment || []).reduce((sum, step) => sum + (Number(step.durationMinutes) || 0), 0)
+  const total = introductionDurationMinutes + conclusionDurationMinutes + developmentStages.reduce((sum, item) => sum + (Number(item.stage.durationMinutes) || 0), 0)
 
   return (
     <article className='space-y-5 rounded-[1.5rem_0.5rem_1.5rem_0.5rem] border border-slate-200/80 bg-white p-5 text-slate-900 shadow-[var(--shadow-soft)] dark:border-white/10 dark:bg-[#0c1528] dark:text-white sm:p-7'>
       <header className='border-b-2 border-slate-800 pb-4 text-center dark:border-white/30'>
-        <p className='text-xs font-semibold uppercase tracking-widest text-blue-700 dark:text-blue-300'>Teacher Lesson Plan</p>
+        <p className='text-xs font-semibold uppercase tracking-widest text-blue-700 dark:text-blue-300'>Lesson Plan</p>
         <h2 className='mt-2 text-xl font-bold'>{plan.subject} — {plan.subStrand}</h2>
         <p className='mt-1 text-sm'>{plan.strand} · {plan.grade}</p>
       </header>
       <section>
-        <h3 className='mb-2 font-bold'>A. Lesson Preparation Details</h3>
+        <h3 className='mb-2 font-bold'>Lesson Details</h3>
         <div className='grid gap-2 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/80 p-4 text-sm dark:border-white/10 dark:bg-white/[0.03] sm:grid-cols-2'>
-          <p><b>School:</b> School name not available in profile</p><p><b>Learning Area:</b> {plan.subject}</p>
+          <label className='flex items-center gap-1'><b>School:</b><input value={content.schoolName || ''} onChange={(event) => update('schoolName', event.target.value)} placeholder='Enter school name' className='min-w-0 flex-1 border-b border-slate-400 bg-transparent px-1 outline-none focus:border-blue-500' /></label><p><b>Learning Area:</b> {plan.subject}</p>
           <p><b>Grade / Class:</b> {plan.grade}{plan.className ? ` · ${plan.className}` : ''}</p><p><b>Date:</b> {new Date(plan.lessonDate).toLocaleDateString()}</p>
           <p><b>Time:</b> {plan.startTime && plan.endTime ? `${plan.startTime}–${plan.endTime}` : 'Not specified'}</p><p><b>Duration:</b> {plan.durationMinutes} minutes</p>
           <label><b>Roll / Attendance:</b><input value={content.rollAttendance || ''} onChange={(event) => update('rollAttendance', event.target.value)} placeholder='Record attendance' className='ml-1 border-b border-slate-400 bg-transparent px-1 outline-none focus:border-blue-500' /></label>
         </div>
       </section>
       <section className='space-y-3'>
-        <h3 className='font-bold'>Curriculum Information</h3>
+        <h3 className='font-bold'>Strand / Theme / Topic and Curriculum Information</h3>
         <p className='text-sm'><b>Strand:</b> {plan.strand} · <b>Sub-strand:</b> {plan.subStrand}</p>
         {list('specificLearningOutcomes', 'Specific Learning Outcomes')}
         <label className='block text-sm font-medium'>Key Inquiry Question<textarea value={content.keyInquiryQuestion || ''} onChange={(event) => update('keyInquiryQuestion', event.target.value)} rows={2} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>
         {list('coreCompetencies', 'Core Competencies')}{list('values', 'Values')}{list('pcis', 'Pertinent and Contemporary Issues (PCIs)')}
       </section>
-      <label className='block text-sm font-medium'>B. Organisation of Learning<textarea value={content.organisation || ''} onChange={(event) => update('organisation', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>
-      <label className='block text-sm font-medium'>C. Introduction<textarea value={content.introduction || ''} onChange={(event) => update('introduction', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>
+      {list('learningResources', 'Learning Resources')}
+      <label className='block text-sm font-medium'>Organization of Learning<textarea value={content.organisation || ''} onChange={(event) => update('organisation', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>
+      <section className='grid gap-3 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025] sm:grid-cols-[minmax(0,1fr)_9rem]'><label className='block text-sm font-medium'>Introduction<textarea value={content.introduction || ''} onChange={(event) => update('introduction', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label><label className='text-sm font-medium'>Minutes<input type='number' min='1' max={plan.durationMinutes} value={introductionDurationMinutes || ''} onChange={(event) => update('introductionDurationMinutes', Number(event.target.value))} className='mt-1 w-full rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-3 py-2.5 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31]' /></label></section>
       <section>
-        <h3 className='mb-2 font-bold'>D. Lesson Development</h3>
-        <div className='space-y-3'>{(content.lessonDevelopment || []).map((stage, index) => <fieldset key={`${index}-${stage.stage}`} className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025]'>
-          <legend className='px-1 text-sm font-semibold'>Step {index + 1}</legend>
-          <div className='mb-2 flex flex-wrap items-center gap-2'><input aria-label={`Step ${index + 1} name`} value={stage.stage} onChange={(event) => updateStage(index, 'stage', event.target.value)} className='min-w-40 flex-1 rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-3 py-2 font-semibold outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31]' /><label className='text-sm'>Minutes <input type='number' min='1' max='480' value={stage.durationMinutes} onChange={(event) => updateStage(index, 'durationMinutes', Number(event.target.value))} className='w-20 rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-2 py-2 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31]' /></label><button type='button' onClick={() => removeStage(index)} disabled={(content.lessonDevelopment || []).length <= 2} aria-label={`Remove step ${index + 1}`} className='rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-red-200 p-2 text-red-700 transition hover:bg-red-50 disabled:opacity-40 dark:border-red-900/50 dark:hover:bg-red-950/30'><Trash2 size={16} /></button></div>
+        <h3 className='mb-2 font-bold'>Lesson Development</h3>
+        <div className='space-y-3'>{developmentStages.map(({ stage, index }, stepIndex) => <fieldset key={`${index}-${stage.stage}`} className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025]'>
+          <legend className='px-1 text-sm font-semibold'>Step {stepIndex + 1}</legend>
+          <div className='mb-2 flex flex-wrap items-center justify-end gap-2'><label className='text-sm'>Minutes <input type='number' min='1' max='480' value={stage.durationMinutes} onChange={(event) => updateStage(index, 'durationMinutes', Number(event.target.value))} className='w-20 rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-2 py-2 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31]' /></label><button type='button' onClick={() => removeStage(index)} disabled={developmentStages.length <= 2} aria-label={`Remove step ${stepIndex + 1}`} className='rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-red-200 p-2 text-red-700 transition hover:bg-red-50 disabled:opacity-40 dark:border-red-900/50 dark:hover:bg-red-950/30'><Trash2 size={16} /></button></div>
           <div className='grid gap-3 sm:grid-cols-2'>{[['teacherActivities', 'Teacher activities'], ['learnerActivities', 'Learner activities'], ['teachingLearningResources', 'Teaching and learning resources'], ['assessment', 'Assessment / observation']].map(([key, label]) => <label key={key} className='text-sm font-medium'>{label}<textarea value={stage[key] || ''} onChange={(event) => updateStage(index, key, event.target.value)} rows={3} className='mt-1 w-full rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-3 py-2 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:focus:ring-blue-900' /></label>)}</div>
         </fieldset>)}</div>
-        <div className='mt-3 flex flex-wrap items-center justify-between gap-2'><button type='button' onClick={addStage} disabled={(content.lessonDevelopment || []).length >= 12} className='inline-flex items-center gap-1 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]'><Plus size={16} />Add development step</button><p className={`rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border px-3 py-2 text-sm font-semibold ${total === plan.durationMinutes ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-300' : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'}`}>Allocated total: {total} / {plan.durationMinutes} minutes</p></div>
+        <div className='mt-3 flex flex-wrap items-center justify-between gap-2'><button type='button' onClick={addStage} disabled={developmentStages.length >= 12} className='inline-flex items-center gap-1 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]'><Plus size={16} />Add development step</button><p className={`rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border px-3 py-2 text-sm font-semibold ${total === plan.durationMinutes ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-300' : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'}`}>Allocated total: {total} / {plan.durationMinutes} minutes</p></div>
       </section>
-      <label className='block text-sm font-medium'>E. Conclusion<textarea value={content.conclusion || ''} onChange={(event) => update('conclusion', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>
-      {list('extendedActivities', 'F. Extended Activities')}
-      <section className='space-y-3 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025]'><h3 className='font-bold'>G. Teacher Self-Evaluation · Editable after delivery</h3>{[['outcomesAchieved', 'Were the learning outcomes achieved?'], ['learnerDifficulties', 'Which learners need additional support?'], ['effectiveStrategies', 'Which activities or strategies were effective?'], ['improvements', 'Challenges and improvements for the next lesson']].map(([key, label]) => <label key={key} className='block text-sm font-medium'>{label}<textarea value={content.selfEvaluation?.[key] || ''} onChange={(event) => update('selfEvaluation', { ...content.selfEvaluation, [key]: event.target.value })} rows={2} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>)}</section>
+      <section className='space-y-3 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025]'><h3 className='font-bold'>Assessment as Learning</h3><label className='block text-sm font-medium'>Learner reflection and peer feedback during learning<textarea value={content.assessmentAsLearning || ''} onChange={(event) => update('assessmentAsLearning', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label></section>
+      <section className='grid gap-3 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025] sm:grid-cols-[minmax(0,1fr)_9rem]'><label className='block text-sm font-medium'>Conclusion<textarea value={content.conclusion || ''} onChange={(event) => update('conclusion', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label><label className='text-sm font-medium'>Minutes<input type='number' min='1' max={plan.durationMinutes} value={conclusionDurationMinutes || ''} onChange={(event) => update('conclusionDurationMinutes', Number(event.target.value))} className='mt-1 w-full rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-3 py-2.5 outline-none focus:border-blue-500 dark:border-white/15 dark:bg-[#101c31]' /></label></section>
+      <label className='block text-sm font-medium'>Assessment of Learning<textarea value={content.assessmentOfLearning || ''} onChange={(event) => update('assessmentOfLearning', event.target.value)} rows={3} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>
+      <section className='space-y-2 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-blue-200/80 bg-blue-50/70 p-4 dark:border-blue-400/20 dark:bg-blue-400/[0.06]'><h3 className='font-bold'>Summary Statement</h3><label className='block text-sm font-medium'>Key learning takeaway<textarea value={content.summaryStatement || ''} onChange={(event) => update('summaryStatement', event.target.value)} rows={2} className='mt-1 w-full rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label></section>
+      {list('extendedActivities', 'Extended Activities')}
+      <section className='space-y-3 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.025]'><h3 className='font-bold'>Reflection on the Lesson / Teacher Self-Remarks · Editable after delivery</h3>{[['outcomesAchieved', 'Were the learning outcomes achieved?'], ['learnerDifficulties', 'Which learners need additional support?'], ['effectiveStrategies', 'Which activities or strategies were effective?'], ['improvements', 'Challenges and improvements for the next lesson']].map(([key, label]) => <label key={key} className='block text-sm font-medium'>{label}<textarea value={content.selfEvaluation?.[key] || ''} onChange={(event) => update('selfEvaluation', { ...content.selfEvaluation, [key]: event.target.value })} rows={2} className='mt-1 w-full rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-white/15 dark:bg-[#101c31] dark:text-white dark:focus:ring-blue-900' /></label>)}</section>
       {error && <p role='alert' className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300'>{error}</p>}
       {dirty && <p className='rounded-[1.1rem_0.35rem_1.1rem_0.35rem] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'>Unsaved edits: save before downloading so exports match the saved plan.</p>}
       <div className='flex flex-wrap gap-2 border-t border-slate-200 pt-4 dark:border-white/10'><button type='button' onClick={onSave} disabled={saving || total !== plan.durationMinutes} className='inline-flex items-center gap-2 rounded-[1.1rem_0.35rem_1.1rem_0.35rem] bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50'><Save size={16} />{saving ? 'Saving…' : 'Save edits'}</button><button type='button' onClick={onExportPdf} disabled={exporting || dirty} className='inline-flex items-center gap-2 rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.08]'><Download size={16} />Download PDF</button><button type='button' onClick={onExportJpg} disabled={exporting || dirty} className='inline-flex items-center gap-2 rounded-[0.95rem_0.3rem_0.95rem_0.3rem] border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.08]'><FileText size={16} />Download JPG page(s)</button>{exporting && <span role='status' className='self-center text-sm'>Preparing print-quality pages…</span>}</div>
@@ -224,7 +255,7 @@ const AiLessonPlan = ({ language = 'English' }) => {
     try { const { data } = await api.patch(`/api/user/ai/lesson-plans/${plan.id}`, { content: plan.content }); setPlan(data.lessonPlan); setPlans((items) => items.map((item) => item.id === plan.id ? data.lessonPlan : item)); setDirty(false) }
     catch (err) { setError(getErrorMessage(err)) } finally { setSaving(false) }
   }
-  const selectPlan = (selected) => { setPlan(selected); setDirty(false); setError('') }
+  const selectPlan = (selected) => { setPlan(normalizePlanForTemplate(selected)); setDirty(false); setError('') }
   const exportAction = async (format) => {
     if (!plan || dirty) return
     setError(''); setExporting(true)

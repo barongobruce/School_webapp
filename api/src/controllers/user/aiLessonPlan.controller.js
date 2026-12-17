@@ -10,11 +10,11 @@ const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice
 const isValidId = (value) => mongoose.Types.ObjectId.isValid(value);
 const errorResponse = (res, message, status = 400) => res.status(status).json({ message });
 
-const validateGeneratedContent = (content, duration) => {
+const validateGeneratedContent = (content, duration, requireReferenceFields = false) => {
     if (!content || typeof content !== 'object' || Array.isArray(content)) return false;
     const stages = content.lessonDevelopment;
-    if (!Array.isArray(stages) || stages.length < 2 || stages.length > 12) return false;
-    const total = stages.reduce((sum, stage) => {
+    if (!Array.isArray(stages) || stages.length > 12 || (requireReferenceFields && stages.length < 2)) return false;
+    const stageTotal = stages.reduce((sum, stage) => {
         if (!stage || typeof stage.stage !== 'string' || !stage.stage.trim()) return NaN;
         for (const key of ['teacherActivities', 'learnerActivities', 'teachingLearningResources', 'assessment']) {
             if (typeof stage[key] !== 'string' || !stage[key].trim()) return NaN;
@@ -22,8 +22,22 @@ const validateGeneratedContent = (content, duration) => {
         if (!Number.isInteger(stage.durationMinutes) || stage.durationMinutes < 1) return NaN;
         return sum + stage.durationMinutes;
     }, 0);
+    const hasSeparateDurations = Number.isInteger(content.introductionDurationMinutes) && content.introductionDurationMinutes > 0 &&
+        Number.isInteger(content.conclusionDurationMinutes) && content.conclusionDurationMinutes > 0;
+    const hasAnySeparateDuration = content.introductionDurationMinutes !== undefined || content.conclusionDurationMinutes !== undefined;
+    const total = stageTotal + (hasSeparateDurations ? content.introductionDurationMinutes + content.conclusionDurationMinutes : 0);
+    const hasReferenceFields =
+        Array.isArray(content.learningResources) && content.learningResources.length > 0 &&
+        typeof content.assessmentAsLearning === 'string' && content.assessmentAsLearning.trim() &&
+        typeof content.assessmentOfLearning === 'string' && content.assessmentOfLearning.trim() &&
+        typeof content.summaryStatement === 'string' && content.summaryStatement.trim();
+    const optionalReferenceFieldsValid =
+        (content.learningResources === undefined || (Array.isArray(content.learningResources) && content.learningResources.every((item) => typeof item === 'string'))) &&
+        ['assessmentAsLearning', 'assessmentOfLearning', 'summaryStatement'].every((key) => content[key] === undefined || (typeof content[key] === 'string' && content[key].trim())) &&
+        (!hasAnySeparateDuration || hasSeparateDurations);
     return total === duration &&
-        ['specificLearningOutcomes', 'coreCompetencies', 'values', 'pcis', 'organisation', 'introduction', 'conclusion', 'extendedActivities', 'selfEvaluation'].every((key) => content[key] !== undefined);
+        ['specificLearningOutcomes', 'coreCompetencies', 'values', 'pcis', 'organisation', 'introduction', 'conclusion', 'extendedActivities', 'selfEvaluation'].every((key) => content[key] !== undefined) &&
+        optionalReferenceFieldsValid && (!requireReferenceFields || (hasReferenceFields && hasSeparateDurations));
 };
 
 const requireTeacher = async (user) => {
@@ -121,8 +135,8 @@ const generateLessonPlan = async (req, res, next) => {
         });
         if (!response.ok) return errorResponse(res, 'The lesson plan could not be generated. Please try again.', 502);
         const data = await response.json();
-        if (!validateGeneratedContent(data.result, durationMinutes)) {
-            return errorResponse(res, 'The generated lesson stages did not match the lesson duration. Please generate it again.', 502);
+        if (!validateGeneratedContent(data.result, durationMinutes, true)) {
+            return errorResponse(res, 'The generated lesson plan was incomplete or its stages did not match the lesson duration. Please generate it again.', 502);
         }
         const saved = await AiLessonPlanModel.create({
             teacher: req.user._id,

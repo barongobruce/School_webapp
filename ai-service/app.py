@@ -335,7 +335,7 @@ STRICT GUIDELINES:
 def generate_teacher_lesson_plan(context):
     """Generate structured lesson content for a teacher-selected class and duration."""
     prompt = f"""
-You are an experienced Kenyan CBC classroom teacher. Return ONLY a valid JSON object (no markdown fences) matching the schema below. Do not claim that generated competencies, values, PCIs, or outcomes are official quoted curriculum text; phrase them as lesson-planning suggestions aligned to the teacher-selected context.
+You are an experienced Kenyan CBC classroom teacher. Return ONLY a valid JSON object (no markdown fences) matching the schema below. Follow the user's three supplied lesson-plan references as the required content structure and sequence: lesson details; strand/theme/topic and sub-strand; specific learning outcomes; key inquiry question; core competencies, values and PCIs; learning resources; organization of learning; introduction; lesson development in numbered steps with clear teacher and learner activities; conclusion; summary statement; extended activities; and reflection on the lesson. Keep these as distinct sections/fields, not merged into generic prose. Do not claim generated competencies, values, PCIs, or outcomes are official quoted curriculum text; phrase them as lesson-planning suggestions aligned to the teacher-selected context.
 
 Lesson context:
 Learning area: {context['subject']}
@@ -355,19 +355,26 @@ Return fields:
   "coreCompetencies": ["..."],
   "values": ["..."],
   "pcis": ["..."],
+  "learningResources": ["..."],
   "organisation": "...",
   "introduction": "...",
+  "introductionDurationMinutes": 5,
+  "assessmentAsLearning": "...",
   "conclusion": "...",
+  "conclusionDurationMinutes": 5,
+  "assessmentOfLearning": "...",
+  "summaryStatement": "...",
   "lessonDevelopment": [
-    {{"stage":"Introduction", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 5}},
     {{"stage":"Step 1", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 10}},
-    {{"stage":"Conclusion", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 5}}
+    {{"stage":"Step 2", "teacherActivities":"...", "learnerActivities":"...", "teachingLearningResources":"...", "assessment":"...", "durationMinutes": 10}}
   ],
   "extendedActivities": ["..."],
   "selfEvaluation": {{"outcomesAchieved":"", "learnerDifficulties":"", "effectiveStrategies":"", "improvements":""}}
 }}
 
-Timing rules: lessonDevelopment includes all stages, including introduction and conclusion. Use 2–12 stages, each durationMinutes a positive integer, and make their sum EXACTLY {context['duration_minutes']}. Allocate realistic time across every stage; never exceed or invent the scheduled duration. Populate every required text field meaningfully. Do not include any duration outside lessonDevelopment.
+Content rules: write measurable, learner-centred outcomes; a relevant inquiry question; resources appropriate to the topic and grade; practical organization; a brief prior-knowledge hook; numbered, sequential steps with specific teacher and learner actions; observable assessment; and a concise summary statement that states the main learning takeaway (not a repeat of the conclusion). assessmentAsLearning must describe how learners monitor/reflect on their own or peers' learning during activities. assessmentOfLearning must describe a clear end-of-lesson check aligned to the outcomes. Extended activities must be feasible follow-up practice. Reflection prompts should be left as teacher-completion fields, not fabricated claims about a lesson that has not happened. Keep language age-appropriate and do not invent official curriculum quotations.
+
+Timing rules: keep Introduction and Conclusion as their own sections, outside the numbered lessonDevelopment steps. Use 2–12 numbered development steps with positive-integer durationMinutes, and positive-integer introductionDurationMinutes and conclusionDurationMinutes. The sum of the Introduction duration, all numbered-step durations, and Conclusion duration must be EXACTLY {context['duration_minutes']}. Allocate realistic time across every part; never exceed or invent the scheduled duration.
 """
     try:
         response = client.chat.completions.create(
@@ -381,10 +388,18 @@ Timing rules: lessonDevelopment includes all stages, including introduction and 
         stages = result.get("lessonDevelopment") if isinstance(result, dict) else None
         if not isinstance(stages, list) or not 2 <= len(stages) <= 12:
             return None
-        if sum(stage.get("durationMinutes", 0) for stage in stages if isinstance(stage, dict)) != context["duration_minutes"]:
+        introduction_minutes = result.get("introductionDurationMinutes")
+        conclusion_minutes = result.get("conclusionDurationMinutes")
+        if not isinstance(introduction_minutes, int) or introduction_minutes < 1 or not isinstance(conclusion_minutes, int) or conclusion_minutes < 1:
             return None
-        required = ["specificLearningOutcomes", "keyInquiryQuestion", "coreCompetencies", "values", "pcis", "organisation", "introduction", "conclusion", "extendedActivities", "selfEvaluation"]
+        if introduction_minutes + conclusion_minutes + sum(stage.get("durationMinutes", 0) for stage in stages if isinstance(stage, dict)) != context["duration_minutes"]:
+            return None
+        required = ["specificLearningOutcomes", "keyInquiryQuestion", "coreCompetencies", "values", "pcis", "learningResources", "organisation", "introduction", "introductionDurationMinutes", "assessmentAsLearning", "conclusion", "conclusionDurationMinutes", "assessmentOfLearning", "summaryStatement", "extendedActivities", "selfEvaluation"]
         if any(key not in result for key in required):
+            return None
+        if any(not isinstance(result.get(key), list) or not result[key] for key in ("specificLearningOutcomes", "coreCompetencies", "values", "pcis", "learningResources", "extendedActivities")):
+            return None
+        if any(not isinstance(result.get(key), str) or not result[key].strip() for key in ("keyInquiryQuestion", "organisation", "introduction", "assessmentAsLearning", "conclusion", "assessmentOfLearning", "summaryStatement")):
             return None
         if any(not all(isinstance(stage.get(key), str) and stage[key].strip() for key in ("stage", "teacherActivities", "learnerActivities", "teachingLearningResources", "assessment")) or not isinstance(stage.get("durationMinutes"), int) or stage["durationMinutes"] < 1 for stage in stages):
             return None
