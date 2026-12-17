@@ -208,6 +208,25 @@ def teacher_lesson_plan(
     elif payload.start_time or payload.end_time:
         raise HTTPException(status_code=422, detail="Provide both session times or neither")
     result = generate_teacher_lesson_plan(payload.model_dump())
-    if not result or sum(stage["durationMinutes"] for stage in result["lessonDevelopment"]) != payload.duration_minutes:
+    stages = result.get("lessonDevelopment") if isinstance(result, dict) else None
+    introduction_minutes = result.get("introductionDurationMinutes") if isinstance(result, dict) else None
+    conclusion_minutes = result.get("conclusionDurationMinutes") if isinstance(result, dict) else None
+    if (
+        not isinstance(stages, list)
+        or not isinstance(introduction_minutes, int)
+        or isinstance(introduction_minutes, bool)
+        or not isinstance(conclusion_minutes, int)
+        or isinstance(conclusion_minutes, bool)
+        or any(
+            not isinstance(stage, dict)
+            or not isinstance(stage.get("durationMinutes"), int)
+            or isinstance(stage.get("durationMinutes"), bool)
+            or stage["durationMinutes"] < 1
+            for stage in stages
+        )
+        or introduction_minutes < 1
+        or conclusion_minutes < 1
+        or introduction_minutes + conclusion_minutes + sum(stage["durationMinutes"] for stage in stages) != payload.duration_minutes
+    ):
         raise HTTPException(status_code=502, detail="Could not generate a lesson plan matching the timetable duration")
     return {"result": result}
